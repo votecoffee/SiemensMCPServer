@@ -33,7 +33,7 @@ outcomes and mismatched hashes refuse adoption.
 The data-only validator loads into the installer process. It does not call the
 backend's entry point, initialize MCP, obtain a workspace, start a worker, attach
 to TIA or operate the desktop. It verifies package inventories and holds input
-read leases through publication. The normal publication lock and exact pointer
+read leases through publication, suppressing access-time updates without restoring persisted timestamps. The normal publication lock and exact pointer
 compare-and-swap still apply. Existing policy and empty-override requirements
 are checked; the normal route must retain its absent extension override.
 

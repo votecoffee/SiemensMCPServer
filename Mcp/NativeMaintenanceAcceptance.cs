@@ -4,10 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 
 namespace SiemensMCPServer.Mcp
 {
@@ -61,12 +63,20 @@ namespace SiemensMCPServer.Mcp
         }
         public sealed class Lease : IDisposable {
             private readonly List<IDisposable> files = new List<IDisposable>();
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+            [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetFileTime(SafeFileHandle handle, IntPtr created, ref long accessed, IntPtr written);
             public string ReportJson { get; internal set; } = "";
             internal byte[] Read(string path, int maximum, bool replaceable = false) {
                 if (!Path.IsPathRooted(path)) throw new InvalidDataException("Acceptance paths must be absolute.");
                 for (string? p = Path.GetFullPath(path); p != null; p = Path.GetDirectoryName(p))
                     if ((File.Exists(p) || Directory.Exists(p)) && (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Linked acceptance input.");
-                var stream = new FileStream(path, FileMode.Open, FileAccess.Read, replaceable ? FileShare.Read | FileShare.Delete : FileShare.Read); files.Add(stream);
+                // WRITE_ATTRIBUTES is used solely for documented access-time
+                // suppression; it never restores or changes a persisted time.
+                var handle = CreateFile(path, 0x80000100, replaceable ? 5u : 1u, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+                if (handle.IsInvalid) { handle.Dispose(); throw new System.ComponentModel.Win32Exception(); }
+                long suppress = -1;
+                if (!SetFileTime(handle, IntPtr.Zero, ref suppress, IntPtr.Zero)) { handle.Dispose(); throw new System.ComponentModel.Win32Exception(); }
+                var stream = new FileStream(handle, FileAccess.Read); files.Add(stream);
                 if (stream.Length > maximum) throw new InvalidDataException("Acceptance input exceeds bound.");
                 using var memory = new MemoryStream(); stream.CopyTo(memory); return memory.ToArray();
             }

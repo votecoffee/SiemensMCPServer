@@ -102,4 +102,18 @@ public sealed class NativeMaintenanceAcceptanceTests
     [InlineData("{\"format\":1,\"FORMAT\":2}")]
     [InlineData("{\"a\":NaN}")]
     public void AmbiguousOrNonJsonReceiptsAreRejected(string raw) => Assert.ThrowsAny<Exception>(() => Gate.Json(Encoding.UTF8.GetBytes(raw)));
+    [Fact]
+    public void EvidenceLeasePinsBytesAndPreservesIdentitySecurityAndAllFourTimes()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "SiemensAcceptanceRead-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+        string file = Path.Combine(directory, "sanitized-evidence.json"); byte[] bytes = Encoding.UTF8.GetBytes("{\"synthetic\":true}"); File.WriteAllBytes(file, bytes);
+        using var beforeHandle = new NativeIndexWindows.FileLease(file); beforeHandle.Read(1024, out var before); beforeHandle.Dispose();
+        using (var lease = new Gate.Lease()) {
+            Assert.Equal(bytes, lease.Read(file, 1024));
+            Assert.Throws<IOException>(() => File.WriteAllBytes(file, new byte[] { 1 }));
+            Assert.Throws<IOException>(() => File.Move(file, file + ".moved"));
+        }
+        using var afterHandle = new NativeIndexWindows.FileLease(file); afterHandle.Read(1024, out var after);
+        Assert.True(after.Same(before));
+    }
 }
