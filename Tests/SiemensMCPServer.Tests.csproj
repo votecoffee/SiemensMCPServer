@@ -32,6 +32,7 @@
     <Compile Include="../Mcp/NativeIndexWindows.cs" Link="NativeIndexWindows.cs" />
     <Compile Include="../Mcp/NativeReferenceFence.cs" Link="NativeReferenceFence.cs" />
     <Compile Include="../Mcp/NativeIndexMaintenance.cs" Link="NativeIndexMaintenance.cs" />
+    <Compile Include="../Mcp/NativeMaintenanceAcceptance.cs" Link="NativeMaintenanceAcceptance.cs" />
     <Compile Include="../Mcp/NativeLegacyAdmissionFence.cs" Link="NativeLegacyAdmissionFence.cs" />
     <Compile Include="../Mcp/NativeLegacyWriterScope.cs" Link="NativeLegacyWriterScope.cs" />
     <Compile Include="../Mcp/ExtensionPlanStore.cs" Link="ExtensionPlanStore.cs" />

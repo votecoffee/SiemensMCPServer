@@ -52,6 +52,10 @@ if($LASTEXITCODE -ne 0){throw 'Native publish failed; incomplete candidate retai
 & (Join-Path $PSScriptRoot 'Build-Extensions.ps1') -Destination (Join-Path $packageRoot 'server/extensions') -CompactLayout
 & dotnet publish (Join-Path $repoRoot 'NativeLauncher/SiemensMCPServer.NativeLauncher.csproj') -c Release --nologo -v minimal -p:RestoreLockedMode=true -o (Join-Path $packageRoot 'native-launcher-assets')
 if($LASTEXITCODE -ne 0){throw 'Native Framework launcher publish failed'}
+$versionInputs=@(foreach($name in @('build/AppVersion.props','Shared/ReleaseStamp.cs','Properties/ReleaseVersionInfo.cs','plugin/app-version.json')) {
+    [ordered]@{path=$name;text=[IO.File]::ReadAllText((Join-Path $repoRoot $name),[Text.Encoding]::UTF8)}
+})
+[IO.File]::WriteAllText((Join-Path $packageRoot 'maintenance-version-inputs.json'),([ordered]@{format='siemens-maintenance-version-inputs-v1';files=$versionInputs}|ConvertTo-Json -Depth 8),$utf8)
 $executable=Join-Path $packageRoot 'server/SiemensMCPServer.Mcp.exe'
 $info=[Diagnostics.FileVersionInfo]::GetVersionInfo($executable)
 if($info.ProductVersion -cne $release.display_version -or $info.FileVersion -cne $release.file_version -or [Reflection.AssemblyName]::GetAssemblyName($executable).Version.ToString() -cne $release.assembly_version){throw 'Native executable stamp mismatch'}

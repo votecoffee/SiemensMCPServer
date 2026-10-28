@@ -30,15 +30,23 @@ try {
     $root=[IO.Path]::GetFullPath($InstallRoot).TrimEnd('\');Assert-Ordinary $root
     if($PilotOnly -and (-not $PSBoundParameters.ContainsKey('InstallRoot') -or $root -eq (Join-Path $env:USERPROFILE 'AppData\Local\SiemensMCPServer\StandaloneNativeMcp'))){throw 'A pilot requires a distinct explicit private root'}
     $zipHash=Get-Digest ((Resolve-Path -LiteralPath $Package).Path)
+    $maintenance=$false
     if(-not $PilotOnly) {
         if(-not $AcceptanceReceipt){throw 'Exact-package native acceptance receipt is required'}
         $accepted=Get-Content -LiteralPath $AcceptanceReceipt -Raw -Encoding UTF8|ConvertFrom-Json
-        if($accepted.candidateZipSha256 -cne $zipHash -or $accepted.metadataPassed -cne $true -or $accepted.pureWorkersPassed -cne $true -or
-           $accepted.nativeEditReadback -cne $true -or $accepted.compileSucceeded -cne $true -or $accepted.restoreVerified -cne $true -or
-           $accepted.saveReopenVerified -cne $true -or $accepted.disposableTargetsOnly -cne $true -or $accepted.uncertaintyOutstanding -cne $false){throw 'Native acceptance is missing, uncertain or for different bytes'}
+        if($accepted.format -ceq 'siemens-native-maintenance-acceptance-v1') {
+            if(-not $ExpectedSelectionSha256){throw 'Maintenance adoption requires an exact normal selection preimage'}
+            $maintenance=$true
+        } else {
+            if($accepted.format){throw 'Unknown acceptance receipt format'}
+            if($accepted.candidateZipSha256 -cne $zipHash -or $accepted.metadataPassed -cne $true -or $accepted.pureWorkersPassed -cne $true -or
+               $accepted.nativeEditReadback -cne $true -or $accepted.compileSucceeded -cne $true -or $accepted.restoreVerified -cne $true -or
+               $accepted.saveReopenVerified -cne $true -or $accepted.disposableTargetsOnly -cne $true -or $accepted.uncertaintyOutstanding -cne $false){throw 'Native acceptance is missing, uncertain or for different bytes'}
+        }
     }
     [IO.Directory]::CreateDirectory($root)|Out-Null
     $lock=[IO.File]::Open((Join-Path $root 'publication.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    $acceptanceLease=$null
     try {
         if(-not ('SiemensNativePhysicalPath' -as [type])){Add-Type -TypeDefinition @'
 using System;using System.Text;using System.Runtime.InteropServices;
@@ -55,6 +63,13 @@ public static class SiemensNativePhysicalPath {
         if($prepared.state -ne 'prepared' -or $prepared.settingsChanged -or $prepared.packageSha256 -cne $zipHash){throw 'Native package preparation failed'}
         $source=$prepared.pluginSource;$build=Get-Content -LiteralPath (Join-Path $source 'build-info.json') -Raw -Encoding UTF8|ConvertFrom-Json
         if($build.profile -cne 'native-direct-candidate' -or $build.sourceHasLocalChanges){throw 'Native package source is not a clean candidate'}
+        if($maintenance) {
+            # Load only the data validator; never call Main/SDK/worker/TIA APIs.
+            $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $source 'server/SiemensMCPServer.Mcp.exe'))
+            $validator=$assembly.GetType('SiemensMCPServer.Mcp.NativeMaintenanceAcceptance',$true).GetMethod('Validate')
+            $acceptanceLease=$validator.Invoke($null,[object[]]@([string](Resolve-Path -LiteralPath $AcceptanceReceipt).Path,[string](Resolve-Path -LiteralPath $Package).Path,[string]$source,[string]$root,[string]$prior,[bool]$AllowWrites))
+            $maintenanceBasis=$acceptanceLease.ReportJson|ConvertFrom-Json
+        }
         $runtimeRelative='r/'+$zipHash.Substring(0,16);$runtime=Join-Path $root $runtimeRelative;Assert-Ordinary $runtime
         $server=Join-Path $source 'server'
         $entries=@(Get-ChildItem -LiteralPath $server -Recurse -Force -File|Sort-Object FullName|ForEach-Object{
@@ -121,8 +136,8 @@ public static class SiemensNativePhysicalPath {
         $backup=$null
         if($prior -eq 'absent'){[IO.File]::Move($pointerStage,$pointer)}elseif((Get-Digest $pointerStage) -cne $prior){$backup=Join-Path $root ('launcher\selection-before-'+[Guid]::NewGuid().ToString('N')+'.json');[IO.File]::Replace($pointerStage,$pointer,$backup)}
         if(Test-Path -LiteralPath $catalog){[IO.File]::Replace($catalogStage,$catalog,($catalog+'.'+[Guid]::NewGuid().ToString('N')+'.bak'))}else{[IO.File]::Move($catalogStage,$catalog)}
-        $receipt=[ordered]@{state='selected';profile='direct-native';pilotOnly=[bool]$PilotOnly;version=$build.displayVersion;packageSha256=$zipHash;snapshotSha256=$snapshotHash;selectionSha256=Get-Digest $pointer;priorSelectionSha256=$prior;selectionBackup=$backup;command=(Join-Path $root 'SiemensMCPServer.NativeLauncher.exe');args=@();cwd=$root;env=$environment;runtime=$runtime;pluginSource=$plugin;marketplaceRoot=(Join-Path $root 'CodexMarketplace');safeguardsFile=$settings;settingsChanged=$false;nativeAcceptanceReceiptSha256=$(if($AcceptanceReceipt){Get-Digest $AcceptanceReceipt}else{$null})}
+        $receipt=[ordered]@{state='selected';profile='direct-native';pilotOnly=[bool]$PilotOnly;version=$build.displayVersion;packageSha256=$zipHash;snapshotSha256=$snapshotHash;selectionSha256=Get-Digest $pointer;priorSelectionSha256=$prior;selectionBackup=$backup;command=(Join-Path $root 'SiemensMCPServer.NativeLauncher.exe');args=@();cwd=$root;env=$environment;runtime=$runtime;pluginSource=$plugin;marketplaceRoot=(Join-Path $root 'CodexMarketplace');safeguardsFile=$settings;settingsChanged=$false;acceptanceKind=$(if($PilotOnly){'pilot-only'}elseif($maintenance){'maintenance-scope'}else{'full-native'});maintenanceBasis=$(if($maintenance){$maintenanceBasis}else{$null});acceptanceReceiptSha256=$(if($AcceptanceReceipt){Get-Digest $AcceptanceReceipt}else{$null});nativeAcceptanceReceiptSha256=$(if(-not $PilotOnly -and $AcceptanceReceipt -and -not $maintenance){Get-Digest $AcceptanceReceipt}else{$null});maintenanceAcceptanceReceiptSha256=$(if($maintenance){Get-Digest $AcceptanceReceipt}else{$null})}
         Write-Record (Join-Path $root ('installation-'+[Guid]::NewGuid().ToString('N')+'.json')) $receipt
         $receipt|ConvertTo-Json -Depth 12
-    }finally{$lock.Dispose()}
+    }finally{if($acceptanceLease){$acceptanceLease.Dispose()};$lock.Dispose()}
 }catch{[Console]::Error.WriteLine('Siemens native installation failed: '+$_.Exception.Message);exit 1}

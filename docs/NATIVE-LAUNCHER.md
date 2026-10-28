@@ -10,7 +10,7 @@ New candidates store bundled workers and guidance in two indexed ZIPs in the imm
 
 Siemens persistent Openness approval records the executable path, SHA-256 and UTC modification time. Keep the stable launcher at its approved physical path without replacing or touching it during backend/worker updates. Loading a backend in the same OS process preserves that executable identity. A different launcher, helper, installation path or TIA-version whitelist may need its own approval. Siemens documents that **Yes** permits one connection and **Yes to all**, followed by UAC approval, persists an entry. See the [Openness firewall documentation](https://docs.tia.siemens.cloud/r/en-us/v20/tia-portal-openness-api-for-automation-of-engineering-workflows/tia-portal-openness-api/general-functions/tia-portal-openness-firewall).
 
-Normal selection requires an exact-package receipt for metadata, pure workers, disposable native edit/readback, compile, save/reopen/restore and no outstanding uncertainty:
+Normal selection requires an exact-package receipt for metadata, pure workers, disposable native edit/readback, compile, save/reopen/restore and no outstanding uncertainty: A narrowly supported maintenance migration may instead use the [scoped maintenance receipt](NATIVE-MAINTENANCE-ACCEPTANCE.md), keeping original native results attributed to their baseline and separately validating the changed mechanisms.
 
 ```powershell
 .\InstallMcp.cmd -Native -Package 'C:\packages\native.zip' -AcceptanceReceipt 'C:\private\accepted.json' -AllowWrites -NoPause
