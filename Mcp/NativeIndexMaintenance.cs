@@ -273,9 +273,26 @@ namespace SiemensMCPServer.Mcp
             // sixteen old leases AND the new writer fence are retained, but
             // outside both launcher mutexes and the resource-ledger byte. This
             // also resolves/pins scope and sources before a restore's short commit.
+            var exclusionClock = Stopwatch.StartNew();
             var fresh = Scan(fence, plan.Reserve, fence.Epoch(), covered);
             if (fresh.Epoch != plan.Epoch || fresh.Blockers.Length != 0 || !fresh.ProtectedLegacyIds.SequenceEqual(plan.ProtectedLegacyIds)
                 || !restore && (fresh.ReferenceInventorySha256 != plan.ReferenceInventorySha256 || !fresh.Selected.Select(e => e.Claim.Generation).SequenceEqual(plan.Selected.Select(e => e.Claim.Generation)))) throw new IOException("Reference snapshot changed; prepare a new reviewed plan.");
+            // Original claim ownership is immutable. Recheck every potential
+            // writer under BOTH retained writer fences, within the same 10s scan
+            // phase. An excluded original cannot dispatch or regain its birth
+            // identity while we take the short ledger locks. New/removed claims
+            // are caught by the exact index/epoch checks below. Keep this full
+            // file/owner audit outside the 500ms launcher-lock preflight.
+            var coveredOwners = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string id in fresh.ActiveIds) {
+                Deadline(exclusionClock);
+                var e = Entry(fence.Root, id);
+                if (!Gone(e.OwnerObservation) && !Participates(fence.Root, e.Claim.Owner)) {
+                    if (!covered(e.Claim)) throw new IOException("Legacy/unverifiable writer appeared; no commit.");
+                    coveredOwners.Add(NativeLegacyCoverage.Key(e.Claim.Owner));
+                }
+            }
+            Deadline(exclusionClock);
             string batch = Path.Combine(fence.Root, "state", "retained-inactive", plan.Batch); NativeIndexWindows.Ordinary(batch);
             var clock = Stopwatch.StartNew();
             using (var held = new CommitLocks(fence)) {
@@ -283,12 +300,6 @@ namespace SiemensMCPServer.Mcp
                 var ids = Ids(fence.Root); var selected = plan.Selected.Select(e => e.Claim.Generation).ToArray();
                 var expected = restore ? plan.ActiveIds.Except(selected).OrderBy(p => p, StringComparer.Ordinal).ToArray() : plan.ActiveIds;
                 if (!ids.SequenceEqual(expected) || restore && ids.Length + selected.Length > 128) throw new IOException("Active index changed; no replay or implicit restore.");
-                // Re-query every remaining potential writer, not only the moved owners.
-                var coveredOwners = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string id in ids) { var e = Entry(fence.Root, id); if (!Gone(e.OwnerObservation) && !Participates(fence.Root, e.Claim.Owner)) {
-                    if (!covered(e.Claim)) throw new IOException("Legacy/unverifiable writer appeared; no commit.");
-                    coveredOwners.Add(NativeLegacyCoverage.Key(e.Claim.Owner));
-                } }
                 var resourceBlockers = new List<string>(); ResourceWriters(fence.Root, resourceBlockers, coveredOwners, () => { if (clock.ElapsedMilliseconds > 500) throw new IOException("Short commit preflight deadline exceeded."); });
                 if (resourceBlockers.Count != 0) throw new IOException("Native resource writer is not fenced; no commit.");
                 if (!restore && Directory.Exists(batch)) throw new IOException("Batch already exists; inspect partial evidence.");

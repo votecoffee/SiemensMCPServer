@@ -57,8 +57,12 @@ dispatch; metadata discovery remains independent of these leases.
 Old writers do not update the new epoch. Maintenance consequently rescans all
 references with both writer fences retained, before entering the short launcher
 mutex/resource-byte-zero section. The ten-second scan bound also bounds this
-exclusion phase; it is not part of initialization or a readiness wait. The short
-ledger commit then checks the epoch, active IDs, source leases and claim preimages.
+exclusion phase; it is not part of initialization or a readiness wait. The
+full immutable-owner audit stays in that same fenced ten-second phase. It does
+not consume the short launcher-lock preflight budget. The short ledger commit
+then checks the epoch, exact active IDs, resource barriers, source leases and
+selected owners/preimages. No excluded owner can resume native dispatch between
+these phases; new or removed claims invalidate the exact index check.
 
 The old mutex namespace is local to a Windows user and session. A read-only
 process handle establishes exact creation time, image, token user and session.

@@ -81,9 +81,18 @@ public class NativeIndexMaintenanceTests
         Assert.Throws<InvalidDataException>(() => ApplyFixture(fence, blocked));
         // Model the separately audited source/scope proof. No production names,
         // WMI query, legacy executable or native process is used by this control.
-        bool applying = false, excludedDuringScan = false;
+        bool applying = false, excludedDuringScan = false, delayedOwnerAudit = false;
+        int ownerChecks = 0;
         Func<IndexClaim, bool> coverage = claim => {
-            if (applying) { Assert.Equal(0, NativeLegacyAdmissionTests.Contender(FixtureNames(fence))); excludedDuringScan = true; }
+            if (applying) {
+                Assert.Equal(0, NativeLegacyAdmissionTests.Contender(FixtureNames(fence))); excludedDuringScan = true;
+                if (++ownerChecks == 2) {
+                    // A slow full-owner audit must remain fenced but must not
+                    // consume the short launcher commit's 500ms allowance.
+                    System.Threading.Thread.Sleep(650); delayedOwnerAudit = true;
+                    Assert.Equal(0, NativeLegacyAdmissionTests.Contender(FixtureNames(fence)));
+                }
+            }
             return claim.Generation == live.Generation;
         };
         var bridged = NativeIndexMaintenance.Prepare(fence, 32, coverage);
@@ -92,7 +101,7 @@ public class NativeIndexMaintenanceTests
         byte[] liveBefore = File.ReadAllBytes(livePath);
         applying = true;
         ApplyFixture(fence, bridged, legacyCoverage: coverage);
-        Assert.True(excludedDuringScan);
+        Assert.True(excludedDuringScan); Assert.True(delayedOwnerAudit);
         Assert.Equal(liveBefore, File.ReadAllBytes(livePath));
         ApplyFixture(fence, bridged, restore: true, legacyCoverage: coverage);
         File.Copy(Path.Combine(root, "r", "original-claim.json"), livePath, true); // fixture setup, never a production claim
