@@ -8,6 +8,9 @@ using Xunit;
 
 public class NativeIndexMaintenanceTests
 {
+    private static string[] FixtureNames(NativeReferenceFence fence) => Enumerable.Range(0, 16).Select(i => "Local\\SiemensIndexFixture-" + NativeIndexWindows.Hash(Encoding.UTF8.GetBytes(fence.Root)) + "-" + i).ToArray();
+    private static object ApplyFixture(NativeReferenceFence fence, IndexPlan plan, bool restore = false, Func<IndexClaim, bool>? legacyCoverage = null)
+        => NativeIndexMaintenance.Apply(fence, plan, restore, FixtureNames(fence), legacyCoverage);
     [Theory]
     [InlineData(0, 32, 0)]
     [InlineData(96, 32, 0)]
@@ -36,7 +39,7 @@ public class NativeIndexMaintenanceTests
     {
         Assert.Throws<InvalidDataException>(() => NativeIndexMaintenance.Decode<IndexPlan>(Encoding.UTF8.GetBytes("{\"root\":\"a\",\"root\":\"b\"}")));
         var fence = new NativeReferenceFence(Path.Combine(Path.GetTempPath(), "never-created-index"));
-        Assert.Throws<InvalidDataException>(() => NativeIndexMaintenance.Apply(fence, new IndexPlan { Root = fence.Root, Batch = new string('a', 32), Reserve = 32, OriginalExit = "0" }));
+        Assert.Throws<InvalidDataException>(() => ApplyFixture(fence, new IndexPlan { Root = fence.Root, Batch = new string('a', 32), Reserve = 32, OriginalExit = "0" }));
     }
 
     [Fact]
@@ -75,25 +78,41 @@ public class NativeIndexMaintenanceTests
         var live = Claim(128); live.Owner = IndexOwner.Current(); File.WriteAllBytes(livePath, JsonSerializer.SerializeToUtf8Bytes(live, NativeIndexMaintenance.Json));
         var blocked = NativeIndexMaintenance.Prepare(fence, 32);
         Assert.Contains(blocked.Blockers, b => b.StartsWith("legacy-or-unverifiable-writer:", StringComparison.Ordinal));
-        Assert.Throws<InvalidDataException>(() => NativeIndexMaintenance.Apply(fence, blocked));
+        Assert.Throws<InvalidDataException>(() => ApplyFixture(fence, blocked));
+        // Model the separately audited source/scope proof. No production names,
+        // WMI query, legacy executable or native process is used by this control.
+        bool applying = false, excludedDuringScan = false;
+        Func<IndexClaim, bool> coverage = claim => {
+            if (applying) { Assert.Equal(0, NativeLegacyAdmissionTests.Contender(FixtureNames(fence))); excludedDuringScan = true; }
+            return claim.Generation == live.Generation;
+        };
+        var bridged = NativeIndexMaintenance.Prepare(fence, 32, coverage);
+        Assert.Empty(bridged.Blockers); Assert.Contains(live.Generation, bridged.ProtectedLegacyIds);
+        Assert.DoesNotContain(bridged.Selected, e => e.Claim.Generation == live.Generation);
+        byte[] liveBefore = File.ReadAllBytes(livePath);
+        applying = true;
+        ApplyFixture(fence, bridged, legacyCoverage: coverage);
+        Assert.True(excludedDuringScan);
+        Assert.Equal(liveBefore, File.ReadAllBytes(livePath));
+        ApplyFixture(fence, bridged, restore: true, legacyCoverage: coverage);
         File.Copy(Path.Combine(root, "r", "original-claim.json"), livePath, true); // fixture setup, never a production claim
 
         var stale = NativeIndexMaintenance.Prepare(fence, 32);
         using (var first = fence.Writer()) {
             using var second = fence.Writer(); // parallel writers coexist, maintenance does not
-            Assert.Throws<IOException>(() => NativeIndexMaintenance.Apply(fence, stale));
+            Assert.Throws<IOException>(() => ApplyFixture(fence, stale));
         }
-        Assert.Throws<IOException>(() => NativeIndexMaintenance.Apply(fence, stale)); // changed epoch after writers drained
+        Assert.Throws<IOException>(() => ApplyFixture(fence, stale)); // changed epoch after writers drained
         var plan = NativeIndexMaintenance.Prepare(fence, 32);
         Assert.Empty(plan.Blockers); Assert.Equal(32, plan.Selected.Length);
         Assert.DoesNotContain(plan.Selected, e => e.Claim.Generation == protectedId);
         plan.Selected[0].Preimage.Sha256 = new string('0', 64);
-        Assert.Throws<IOException>(() => NativeIndexMaintenance.Apply(fence, plan));
+        Assert.Throws<IOException>(() => ApplyFixture(fence, plan));
         Assert.False(Directory.Exists(Path.Combine(root, "state", "retained-inactive", plan.Batch)));
 
         plan = NativeIndexMaintenance.Prepare(fence, 32);
         string[] originalIds = plan.ActiveIds;
-        NativeIndexMaintenance.Apply(fence, plan);
+        ApplyFixture(fence, plan);
         Assert.Equal(96, Directory.GetFiles(Path.Combine(root, "state", "active"), "*.json").Length);
         foreach (var entry in plan.Selected) {
             string path = Path.Combine(root, "state", "retained-inactive", plan.Batch, entry.Claim.Generation + ".json");
@@ -101,10 +120,10 @@ public class NativeIndexMaintenanceTests
             Assert.True(after.Same(entry.Preimage), "Bytes, file ID, volume, ACL and all four timestamps must match.");
         }
         Assert.Equal(nativeReference, File.ReadAllBytes(reference));
-        NativeIndexMaintenance.Apply(fence, plan, restore: true);
+        ApplyFixture(fence, plan, restore: true);
         Assert.Equal(originalIds, Directory.GetFiles(Path.Combine(root, "state", "active"), "*.json").Select(Path.GetFileNameWithoutExtension).OrderBy(p => p, StringComparer.Ordinal).ToArray());
-        Assert.Throws<IOException>(() => NativeIndexMaintenance.Apply(fence, plan, restore: true));
-        Assert.Throws<IOException>(() => NativeIndexMaintenance.Apply(fence, plan));
+        Assert.Throws<IOException>(() => ApplyFixture(fence, plan, restore: true));
+        Assert.Throws<IOException>(() => ApplyFixture(fence, plan));
         string evidence = File.ReadAllText(Path.Combine(root, "state", "retained-inactive", plan.Batch, "retained.json"));
         Assert.Contains("UNKNOWN", evidence); Assert.Contains("\"nativeUncertaintyCleared\": false", evidence);
         Console.WriteLine("Retained harmless index control: " + root);

@@ -6,6 +6,7 @@ param(
     [string]$BackendRoot=''
 )
 $ErrorActionPreference='Stop'
+$Action=$Action.ToLowerInvariant()
 # Explicit app maintenance through the selected backend's early CLI branch.
 # No framework, MCP connection, workspace, worker or Siemens API is started.
 function Assert-IndexOrdinary([string]$Path) {

@@ -25,8 +25,8 @@ The backend now has bounded managed retention and an independent maintenance
 entry. These are candidate features until the exact package passes its deployment
 gate. The approved launcher, its128 bound and its twelve assets stay unchanged.
 Retention reserves the configured metadata capacity (normally32), independently
-of the four engineering workspaces. It never acquires a workspace or metadata
-slot, clears a native barrier, or moves its own live claim before process exit.
+of the four engineering workspaces. It does not request an engineering workspace,
+promote its Job, clear a native barrier, or move its own live claim before exit.
 
 New roots publish an exact PID/creation/image participant record. Before work can
 dispatch, the root advances a durable reference epoch and holds a shared file
@@ -39,12 +39,39 @@ claim preimages under the exclusive fence, both exact launcher mutex spellings
 and existing resource-ledger byte zero. Preflight refuses after500ms, and moves
 stop after one second. There is no automatic retry of a partial batch.
 
-Live or unverifiable legacy roots without the writer contract block automatic
-retention. Live/unknown resource writers, unconfirmed child dispatch and incomplete
-retention batches also block it. This is deliberate: the resource byte lock alone
-does not serialize every old session-artifact writer. An existing full index with
-those blockers needs a separately reviewed operator bootstrap; the candidate
-does not reinterpret unknown owners as exited or add an unreviewed bypass.
+The audited older host from source `a78b8e3` retains a `NativeDirect-v1` mutex
+through its entire lifetime. For that exact pinned legacy backend, snapshot and
+loader, maintenance may keep the unknown row protected while excluding it as a
+writer. It nonblockingly retains **all sixteen** old per-user/session admission
+mutexes beside the new reference fence. An already-held, unqueryable or reentrant
+lease refuses maintenance; partially acquired leases are always released. No
+existing owner is stopped or displaced. Current native work therefore wins over
+maintenance. While exclusion is held, new native work can be refused before
+dispatch; metadata discovery remains independent of these leases.
+
+Old writers do not update the new epoch. Maintenance consequently rescans all
+references with both writer fences retained, before entering the short launcher
+mutex/resource-byte-zero section. The ten-second scan bound also bounds this
+exclusion phase; it is not part of initialization or a readiness wait. The short
+ledger commit then checks the epoch, active IDs, source leases and claim preimages.
+
+The old mutex namespace is local to a Windows user and session. A bounded local
+`Win32_Process` metadata query must establish either the matching user/session or
+that the original process identity is no longer current. DMTF microsecond precision
+is accounted for; it must not invent PID reuse. The query uses the existing Windows
+.NET Framework `System.Management` assembly, not an added SDK/service or helper
+executable. At most one read-only query can remain in flight, with a500ms caller
+wait bound. A timeout or incomplete scope proof refuses maintenance. This is
+writer eligibility only: the original row/identity and terminal fact stay UNKNOWN.
+
+This narrow compatibility bridge is only for stateless legacy roots: any resource
+history owned by such a protected row blocks the bridge. Workers can outlive a
+host briefly, and an external TIA process is not covered by its mutex. Live/unknown
+private workers, outstanding/unconfirmed native dispatch, unreviewed code/scope
+and incomplete retention batches remain barriers. Explicitly released attachments
+have no owning RPC stream, but their native/project uncertainty remains in the
+reference scan. The existing resource byte lock alone never substitutes for writer
+exclusion. Unsupported legacy versions still require independent operator review.
 
 Eligible claims must have a positively absent owner or a positively different
 creation identity, with no generation, original PID or creation-time reference.
