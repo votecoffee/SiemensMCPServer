@@ -29,20 +29,35 @@ namespace SiemensMCPServer.Mcp
         internal const string Version = "26.1024.105326";
         internal const string BackendSha256 = "04db2f8a7910c2f30c47b9c3084c2283f80a0194c9d135e4665a955026ae8169";
         internal const string SnapshotSha256 = "b0a269d293246cb1565918ddbb0b36300d57087eb27ae68222a0e7095832a1b4";
+        internal const string CfSourceCommit = "163dee0d80c61c8497794927c673a8ad9d726e1b";
+        internal const string CfVersion = "26.1026.092143";
+        internal const string CfSnapshotSha256 = "9b11f3bde4fc0967505dbcf1fae2c6fb42588570e9c06251fdaed109f2897636";
+        internal const string CfBackendSha256 = "4bf26aec92c7a0f188fc8d190e060efa7ad2f37c2ec82ed7f731e5ccb9ae7f09";
+        // Measured complete local queries took 739-741ms; the previous 500ms
+        // caller fence discarded valid answers. Keep this bounded independently
+        // of the unchanged 10s scan/20s MCP startup limits, with one query in flight.
+        internal const int QueryWaitMilliseconds = 1000;
+        internal static string BackendFor(string version, string snapshot) {
+            if (version == Version && snapshot == SnapshotSha256) return BackendSha256;
+            if (version == CfVersion && snapshot == CfSnapshotSha256) return CfBackendSha256;
+            throw new IOException("Unreviewed admission contract version/snapshot.");
+        }
         // This is writer eligibility, never an original exit/engineering attestation.
         internal static bool Covered(IndexOwner owner, LegacyWriterObservation observed, int ownSession, string ownSid) {
             if (!observed.Complete || !long.TryParse(owner.CreationFileTime, out long original) || original <= 0) return false;
             if (!observed.Present) return true; // complete process-provider query: original cannot dispatch now
-            if (observed.CreationLowerBound <= 0 || observed.PrecisionTicks != 10) return false;
-            if (original < observed.CreationLowerBound || original > observed.CreationLowerBound + 9) return true;
+            if (observed.CreationLowerBound <= 0 || (observed.PrecisionTicks != 1 && observed.PrecisionTicks != 10)) return false;
+            if (original < observed.CreationLowerBound || original > observed.CreationLowerBound + observed.PrecisionTicks - 1) return true;
             return observed.Session == ownSession && observed.Sid == ownSid; // sixteen retained mutexes exclude this precise scope
         }
         internal static LegacyWriterObservation Observe(IndexOwner owner) {
+            var direct = NativeIndexWindows.QueryScope(owner);
+            if (direct != null) return direct;
             // A provider/COM connection can exceed its enumeration timeout. Keep
             // at most one read-only query in flight; a timeout never starts more.
             if (!query.Wait(0)) return new LegacyWriterObservation();
             var task = Task.Run(() => { try { return Query(owner); } catch { return new LegacyWriterObservation(); } finally { query.Release(); } });
-            return task.Wait(500) ? task.GetAwaiter().GetResult() : new LegacyWriterObservation();
+            return task.Wait(QueryWaitMilliseconds) ? task.GetAwaiter().GetResult() : new LegacyWriterObservation();
         }
         private static LegacyWriterObservation Query(IndexOwner owner) {
 #if NETFRAMEWORK
@@ -57,10 +72,9 @@ namespace SiemensMCPServer.Mcp
                 if (rows.Length != 1 || Convert.ToInt32(rows[0]["ProcessId"]) != owner.Pid || rows[0]["CreationDate"] is not string created) return new LegacyWriterObservation();
                 long lower = ManagementDateTimeConverter.ToDateTime(created).ToUniversalTime().ToFileTimeUtc();
                 string sid = "";
-                if (long.TryParse(owner.CreationFileTime, out long original) && original >= lower && original <= lower + 9) {
-                    using var identity = rows[0].InvokeMethod("GetOwnerSid", null, new InvokeMethodOptions { Timeout = TimeSpan.FromMilliseconds(250) });
-                    if (identity != null && Convert.ToUInt32(identity["ReturnValue"]) == 0) sid = identity["Sid"] as string ?? "";
-                }
+                // Projected WMI rows are not method-bound. Same-identity SID
+                // proof must come from the exact read-only process/token handle
+                // above; unavailable token scope remains incomplete/blocked.
                 return new LegacyWriterObservation { Complete = true, Present = true, CreationLowerBound = lower, PrecisionTicks = 10, Session = Convert.ToInt32(rows[0]["SessionId"]), Sid = sid };
             } finally { foreach (var row in rows) row.Dispose(); }
 #else
@@ -101,7 +115,8 @@ namespace SiemensMCPServer.Mcp
         private readonly List<IDisposable> held = new List<IDisposable>();
         internal NativeLegacyCodeLease(string root, IndexClaim claim) {
             try {
-                if (claim.Version != NativeLegacyWriterScope.Version || claim.SnapshotSha256 != NativeLegacyWriterScope.SnapshotSha256 || claim.Owner.Image != Path.Combine(root, "SiemensMCPServer.NativeLauncher.exe")) throw new IOException("Unreviewed legacy writer identity.");
+                string expectedBackend = NativeLegacyWriterScope.BackendFor(claim.Version, claim.SnapshotSha256);
+                if (claim.Owner.Image != Path.Combine(root, "SiemensMCPServer.NativeLauncher.exe")) throw new IOException("Unreviewed legacy writer identity.");
                 foreach (var asset in new[] {
                     new { name = "SiemensMCPServer.NativeLauncher.exe", hash = "a425ebb94daa3ec15a9ceb5b2ca12d9c21515839a74c357b342be44dcd31af2a" },
                     new { name = "SiemensMCPServer.NativeLauncher.exe.config", hash = "283e6f83ce4f4e55dd389f599bb235795b087dc71a28976ef9d7df4e8e26cdb2" }
@@ -114,12 +129,12 @@ namespace SiemensMCPServer.Mcp
                 if (before.Sha256 != claim.SnapshotSha256) throw new IOException("Legacy source snapshot hash differs.");
                 using var document = JsonDocument.Parse(raw); var data = document.RootElement;
                 string relative = data.GetProperty("runtime").GetString()!;
-                if (data.GetProperty("schemaVersion").GetInt32() != 1 || data.GetProperty("profile").GetString() != "direct-native" || data.GetProperty("version").GetString() != NativeLegacyWriterScope.Version || !System.Text.RegularExpressions.Regex.IsMatch(relative, "\\Ar/[0-9a-f]{16}\\z")) throw new IOException("Unknown legacy source snapshot.");
+                if (data.GetProperty("schemaVersion").GetInt32() != 1 || data.GetProperty("profile").GetString() != "direct-native" || data.GetProperty("version").GetString() != claim.Version || !System.Text.RegularExpressions.Regex.IsMatch(relative, "\\Ar/[0-9a-f]{16}\\z")) throw new IOException("Unknown legacy source snapshot.");
                 var backend = data.GetProperty("files").EnumerateArray().Where(e => e.GetProperty("path").GetString() == "SiemensMCPServer.Mcp.exe").ToArray();
-                if (backend.Length != 1 || backend[0].GetProperty("sha256").GetString() != NativeLegacyWriterScope.BackendSha256) throw new IOException("Legacy admission contract does not cover this backend.");
+                if (backend.Length != 1 || backend[0].GetProperty("sha256").GetString() != expectedBackend) throw new IOException("Legacy admission contract does not cover this backend.");
                 var executable = new NativeIndexWindows.FileLease(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar), "SiemensMCPServer.Mcp.exe"), true); held.Add(executable);
                 executable.Read(4 * 1024 * 1024, out var image);
-                if (image.Sha256 != NativeLegacyWriterScope.BackendSha256 || image.Bytes != backend[0].GetProperty("bytes").GetInt64()) throw new IOException("Legacy backend bytes differ from audited source.");
+                if (image.Sha256 != expectedBackend || image.Bytes != backend[0].GetProperty("bytes").GetInt64()) throw new IOException("Legacy backend bytes differ from audited source.");
             } catch { Dispose(); throw; }
         }
         public void Dispose() { for (int i = held.Count - 1; i >= 0; i--) held[i].Dispose(); held.Clear(); }

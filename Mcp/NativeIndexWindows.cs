@@ -41,6 +41,31 @@ namespace SiemensMCPServer.Mcp
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder image, ref uint size);
         [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr h, uint timeout);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool ProcessIdToSessionId(uint pid, out uint session);
+        [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+        [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(IntPtr token, int kind, IntPtr buffer, uint length, out uint needed);
+        internal static LegacyWriterObservation? QueryScope(IndexOwner owner) {
+            IntPtr process = OpenProcess(0x101000, false, (uint)owner.Pid);
+            if (process == IntPtr.Zero) return null;
+            try {
+                if (!GetProcessTimes(process, out long created, out _, out _, out _)) return null;
+                if (!long.TryParse(owner.CreationFileTime, out long expected)) return null;
+                if (created != expected) return new LegacyWriterObservation { Complete = true, Present = true, CreationLowerBound = created, PrecisionTicks = 1 };
+                var image = new StringBuilder(32768); uint size = (uint)image.Capacity;
+                if (!QueryFullProcessImageName(process, 0, image, ref size) || image.ToString() != owner.Image || !ProcessIdToSessionId((uint)owner.Pid, out uint session)) return null;
+                if (!OpenProcessToken(process, 8, out var token)) return null; // TOKEN_QUERY only
+                try {
+                    GetTokenInformation(token, 1, IntPtr.Zero, 0, out uint needed);
+                    if (needed < IntPtr.Size || needed > 65536) return null;
+                    IntPtr buffer = Marshal.AllocHGlobal((int)needed);
+                    try {
+                        if (!GetTokenInformation(token, 1, buffer, needed, out _)) return null;
+                        string sid = new System.Security.Principal.SecurityIdentifier(Marshal.ReadIntPtr(buffer)).Value;
+                        return new LegacyWriterObservation { Complete = true, Present = true, CreationLowerBound = created, PrecisionTicks = 1, Session = (int)session, Sid = sid };
+                    } finally { Marshal.FreeHGlobal(buffer); }
+                } finally { CloseHandle(token); }
+            } finally { CloseHandle(process); }
+        }
         internal static string Hash(byte[] raw) { using var sha = SHA256.Create(); return BitConverter.ToString(sha.ComputeHash(raw)).Replace("-", "").ToLowerInvariant(); }
         internal static void Ordinary(string path) {
             for (string? p = Path.GetFullPath(path); p != null; p = Path.GetDirectoryName(p))

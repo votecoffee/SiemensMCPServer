@@ -39,11 +39,16 @@ claim preimages under the exclusive fence, both exact launcher mutex spellings
 and existing resource-ledger byte zero. Preflight refuses after500ms, and moves
 stop after one second. There is no automatic retry of a partial batch.
 
-The audited older host from source `a78b8e3` retains a `NativeDirect-v1` mutex
-through its entire lifetime. For that exact pinned legacy backend, snapshot and
-loader, maintenance may keep the unknown row protected while excluding it as a
-writer. It nonblockingly retains **all sixteen** old per-user/session admission
-mutexes beside the new reference fence. An already-held, unqueryable or reentrant
+The audited host from source `a78b8e3` retains a `NativeDirect-v1` mutex
+through its entire lifetime. Source `163dee0` (version `26.1026.092143`) uses the
+same namespace and acquires its execution lease before local, extension or native
+work. Its four workspace mutexes are a subset of the original sixteen; maintenance
+acquires that same set once. Metadata and in-memory version selection do not write
+engineering artifacts; detach drains workers before releasing execution admission.
+For these exact pinned backends, snapshots and loader, maintenance may keep an
+unknown or live row protected while excluding it as a writer. It nonblockingly
+retains **all sixteen** per-user/session admission mutexes beside the new reference
+fence. An already-held, unqueryable or reentrant
 lease refuses maintenance; partially acquired leases are always released. No
 existing owner is stopped or displaced. Current native work therefore wins over
 maintenance. While exclusion is held, new native work can be refused before
@@ -55,13 +60,18 @@ mutex/resource-byte-zero section. The ten-second scan bound also bounds this
 exclusion phase; it is not part of initialization or a readiness wait. The short
 ledger commit then checks the epoch, active IDs, source leases and claim preimages.
 
-The old mutex namespace is local to a Windows user and session. A bounded local
-`Win32_Process` metadata query must establish either the matching user/session or
-that the original process identity is no longer current. DMTF microsecond precision
-is accounted for; it must not invent PID reuse. The query uses the existing Windows
-.NET Framework `System.Management` assembly, not an added SDK/service or helper
-executable. At most one read-only query can remain in flight, with a500ms caller
-wait bound. A timeout or incomplete scope proof refuses maintenance. This is
+The old mutex namespace is local to a Windows user and session. A read-only
+process handle establishes exact creation time, image, token user and session.
+It requests query/synchronize and token-query access only. When that handle is
+unavailable, a bounded local `Win32_Process` query can establish an absent original
+or a different creation identity. DMTF microsecond precision is accounted for; it
+must not invent PID reuse. A projected WMI row cannot establish token ownership,
+so a matching original without readable token scope remains blocked. The fallback
+uses the existing Windows .NET Framework `System.Management` assembly, with no
+added SDK/service or helper executable. At most one fallback query can remain in
+flight, with a1000ms caller wait bound; measured complete local queries exceeded
+the previous500ms bound. The ten-second scan and twenty-second MCP startup limits
+are unchanged. A timeout or incomplete scope proof refuses maintenance. This is
 writer eligibility only: the original row/identity and terminal fact stay UNKNOWN.
 
 This narrow compatibility bridge is only for stateless legacy roots: any resource

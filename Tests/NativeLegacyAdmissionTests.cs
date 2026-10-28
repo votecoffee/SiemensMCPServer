@@ -7,6 +7,14 @@ using Xunit;
 
 public class NativeLegacyAdmissionTests
 {
+    [Fact]
+    public void OnlyExactReviewedLegacyAndCfSourceSnapshotsAreCovered()
+    {
+        Assert.Equal(NativeLegacyWriterScope.BackendSha256, NativeLegacyWriterScope.BackendFor(NativeLegacyWriterScope.Version, NativeLegacyWriterScope.SnapshotSha256));
+        Assert.Equal(NativeLegacyWriterScope.CfBackendSha256, NativeLegacyWriterScope.BackendFor(NativeLegacyWriterScope.CfVersion, NativeLegacyWriterScope.CfSnapshotSha256));
+        Assert.Throws<IOException>(() => NativeLegacyWriterScope.BackendFor(NativeLegacyWriterScope.CfVersion, NativeLegacyWriterScope.SnapshotSha256));
+        Assert.Throws<IOException>(() => NativeLegacyWriterScope.BackendFor("unknown", NativeLegacyWriterScope.CfSnapshotSha256));
+    }
     [Theory]
     [InlineData(false, false, 0, "", false)]
     [InlineData(true, false, 0, "", true)]
@@ -30,6 +38,19 @@ public class NativeLegacyAdmissionTests
         Assert.False(NativeLegacyWriterScope.Covered(owner, current, 1, "same"));
         current.PrecisionTicks = 0; Assert.False(NativeLegacyWriterScope.Covered(owner, current, 1, "same"));
     }
+    [Fact]
+    public void ExactHandlePrecisionRequiresMatchingScopeAndOnlyDistinctBirthExcludesWriter()
+    {
+        var owner = new IndexOwner { Pid = 123, CreationFileTime = "134000000000000123", Image = @"C:\fixture\SiemensMCPServer.NativeLauncher.exe" };
+        var current = new LegacyWriterObservation { Complete = true, Present = true, CreationLowerBound = 134000000000000123, PrecisionTicks = 1, Session = 1, Sid = "same" };
+        Assert.True(NativeLegacyWriterScope.Covered(owner, current, 1, "same"));
+        Assert.False(NativeLegacyWriterScope.Covered(owner, current, 2, "same"));
+        Assert.False(NativeLegacyWriterScope.Covered(owner, current, 1, "other"));
+        current.CreationLowerBound++;
+        Assert.True(NativeLegacyWriterScope.Covered(owner, current, 2, "other"));
+        current.Complete = false;
+        Assert.False(NativeLegacyWriterScope.Covered(owner, current, 1, "same"));
+    }
     [Theory]
     [InlineData("attached", "released", false, null, false)]
     [InlineData("attached", "released", true, null, false)]
@@ -44,6 +65,13 @@ public class NativeLegacyAdmissionTests
         string[] names = Enumerable.Range(0, 16).Select(i => "Local\\SiemensLegacyControl-" + Guid.NewGuid().ToString("N") + "-" + i).ToArray();
         using (var fence = new NativeLegacyAdmissionFence(names)) Assert.Equal(0, Contender(names));
         Assert.Equal(16, Contender(names));
+    }
+    [Fact]
+    public void CfFourWorkspaceNamesAreAlreadyInsideTheSameSixteenLeaseFence()
+    {
+        string[] names = Enumerable.Range(0, 16).Select(i => "Local\\SiemensCfSubset-" + Guid.NewGuid().ToString("N") + "-" + i).ToArray();
+        using (var fence = new NativeLegacyAdmissionFence(names)) Assert.Equal(0, Contender(names.Take(4).ToArray()));
+        Assert.Equal(4, Contender(names.Take(4).ToArray()));
     }
     [Fact]
     public void HeldLeaseRefusesWithoutWaitingAndReleasesPartialAcquisitions()
