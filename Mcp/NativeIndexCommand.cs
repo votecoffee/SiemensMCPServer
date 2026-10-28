@@ -1,0 +1,42 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace SiemensMCPServer.Mcp
+{
+    // Existing backend executable, independent maintenance entry. This branch
+    // precedes SDK/Job/metadata/workspace/TIA initialization and the fixed launcher.
+    internal static class NativeIndexCommand
+    {
+        internal static int Run(string[] args) {
+            if (args.Length < 4 || args.Length > 5 || args[0] != "--native-index-maintenance") throw new ArgumentException("Invalid maintenance arguments.");
+            string Value(string name) {
+                var matches = args.Skip(1).Where(a => a.StartsWith(name + "=", StringComparison.Ordinal)).ToArray();
+                if (matches.Length != 1) throw new ArgumentException("Supply exactly one " + name); return matches[0].Substring(name.Length + 1);
+            }
+            foreach (string a in args.Skip(1)) if (!new[] { "--root=", "--action=", "--plan=", "--expected-plan-sha256=" }.Any(prefix => a.StartsWith(prefix, StringComparison.Ordinal))) throw new ArgumentException("Unknown maintenance argument.");
+            string root = Value("--root"), action = Value("--action"), path = Value("--plan");
+            if (!Path.IsPathRooted(root) || !Path.IsPathRooted(path)) throw new ArgumentException("Use explicit absolute root/plan paths.");
+            var fence = new NativeReferenceFence(root); NativeIndexWindows.Ordinary(path);
+            string launcher = Path.Combine(fence.Root, "SiemensMCPServer.NativeLauncher.exe");
+            using (var identity = new NativeIndexWindows.FileLease(launcher))
+                if (!string.Equals(identity.PhysicalPath(), launcher, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Use the approved physical app root; aliases cannot create another ledger namespace.");
+            if (Path.GetFullPath(path).StartsWith(fence.Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Keep reviewed plans outside the managed app root.");
+            int reserve = new SafeguardStore(Path.Combine(fence.Root, "settings", "safeguards.json")).Current().MaxMetadataFrontends;
+            object result;
+            if (action == "prepare" && args.Length == 4) {
+                var plan = NativeIndexMaintenance.Prepare(fence, reserve); NativeIndexMaintenance.WriteNew(path, plan);
+                result = new { state = "prepared-not-applied", plan = path, blockers = plan.Blockers, selected = plan.Selected.Length, active = plan.ActiveIds.Length, reserve, originalExit = "UNKNOWN", nativeUncertaintyCleared = false, mcpStarted = false, nativeStarted = false };
+            } else if ((action == "apply" || action == "restore") && args.Length == 5) {
+                string expected = Value("--expected-plan-sha256");
+                using var file = new NativeIndexWindows.FileLease(path, true); byte[] raw = file.Read(2 * 1024 * 1024, out var metadata);
+                if (expected.Length != 64 || metadata.Sha256 != expected) throw new InvalidDataException("Reviewed plan hash mismatch.");
+                var plan = NativeIndexMaintenance.Decode<IndexPlan>(raw);
+                if (plan.Reserve != reserve) throw new InvalidDataException("Configured metadata reserve changed; prepare a new plan.");
+                result = NativeIndexMaintenance.Apply(fence, plan, action == "restore");
+            } else throw new ArgumentException("Use prepare, apply or restore with exact reviewed plan hash.");
+            Console.WriteLine(JsonSerializer.Serialize(result, NativeIndexMaintenance.Json)); return 0;
+        }
+    }
+}

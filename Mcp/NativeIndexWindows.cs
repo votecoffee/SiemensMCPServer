@@ -1,0 +1,116 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace SiemensMCPServer.Mcp
+{
+    // Query-only process checks and same-file retention. Never manufactures an exit receipt.
+    internal sealed class IndexOwner
+    {
+        public int Pid { get; set; }
+        public string CreationFileTime { get; set; } = "";
+        public string Image { get; set; } = "";
+        internal static IndexOwner Current() {
+            using var p = Process.GetCurrentProcess();
+            return new IndexOwner { Pid = p.Id, CreationFileTime = p.StartTime.ToUniversalTime().ToFileTimeUtc().ToString(System.Globalization.CultureInfo.InvariantCulture), Image = p.MainModule!.FileName };
+        }
+    }
+    internal static class NativeIndexWindows
+    {
+        [StructLayout(LayoutKind.Sequential)] private struct Basic { public long Created, Accessed, Written, Changed; public uint Attributes; }
+        [StructLayout(LayoutKind.Sequential)] private struct Info {
+            public uint Attributes; public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
+            public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+        }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetFileInformationByHandle(SafeFileHandle h, out Info info);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetFileInformationByHandleEx(SafeFileHandle h, int kind, out Basic info, uint size);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetFileInformationByHandle(SafeFileHandle h, int kind, ref Basic info, uint size);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetFileTime(SafeFileHandle h, IntPtr created, ref long accessed, IntPtr written);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint GetFinalPathNameByHandle(SafeFileHandle h, StringBuilder path, uint size, uint flags);
+        [DllImport("advapi32.dll")] private static extern uint GetSecurityInfo(SafeFileHandle h, int type, uint flags, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl, out IntPtr descriptor);
+        [DllImport("advapi32.dll")] private static extern uint GetSecurityDescriptorLength(IntPtr descriptor);
+        [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr h, out long created, out long exited, out long kernel, out long user);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder image, ref uint size);
+        [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr h, uint timeout);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+        internal static string Hash(byte[] raw) { using var sha = SHA256.Create(); return BitConverter.ToString(sha.ComputeHash(raw)).Replace("-", "").ToLowerInvariant(); }
+        internal static void Ordinary(string path) {
+            for (string? p = Path.GetFullPath(path); p != null; p = Path.GetDirectoryName(p))
+                if ((File.Exists(p) || Directory.Exists(p)) && (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked index path refused.");
+        }
+        internal static string OwnerState(IndexOwner owner) {
+            if (owner.Pid < 1 || !long.TryParse(owner.CreationFileTime, out long expected) || expected <= 0 || !Path.IsPathRooted(owner.Image)) return "unknown";
+            IntPtr h = OpenProcess(0x101000, false, (uint)owner.Pid);
+            if (h == IntPtr.Zero) { int error = Marshal.GetLastWin32Error(); return error == 87 || error == 1168 ? "absent" : "unknown"; }
+            try {
+                if (!GetProcessTimes(h, out long created, out _, out _, out _)) return "unknown";
+                if (created != expected) return "different";
+                var image = new StringBuilder(32768); uint size = (uint)image.Capacity;
+                if (!QueryFullProcessImageName(h, 0, image, ref size)) return "unknown";
+                return image.ToString() == owner.Image && WaitForSingleObject(h, 0) == 258 ? "live" : "unknown";
+            } finally { CloseHandle(h); }
+        }
+        internal sealed class Snapshot
+        {
+            public uint Volume { get; set; }
+            public ulong FileId { get; set; }
+            public long Bytes { get; set; }
+            public string Sha256 { get; set; } = "";
+            public long Created { get; set; }
+            public long Accessed { get; set; }
+            public long Written { get; set; }
+            public long Changed { get; set; }
+            public uint Attributes { get; set; }
+            public string OwnerGroupDacl { get; set; } = "";
+            internal bool Same(Snapshot b) => Volume == b.Volume && FileId == b.FileId && Bytes == b.Bytes && Sha256 == b.Sha256 && Created == b.Created && Accessed == b.Accessed && Written == b.Written && Changed == b.Changed && Attributes == b.Attributes && OwnerGroupDacl == b.OwnerGroupDacl;
+        }
+        internal sealed class FileLease : IDisposable
+        {
+            private readonly FileStream stream;
+            internal FileLease(string path, bool denyWrites = false) {
+                Ordinary(path);
+                // WRITE_ATTRIBUTES permits the documented all-ones access-time suppression.
+                var h = CreateFile(path, 0x80020100, denyWrites ? 5u : 7u, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+                if (h.IsInvalid) { h.Dispose(); throw new Win32Exception(); }
+                long suppress = -1;
+                if (!SetFileTime(h, IntPtr.Zero, ref suppress, IntPtr.Zero)) { h.Dispose(); throw new Win32Exception(); }
+                stream = new FileStream(h, FileAccess.Read);
+            }
+            internal byte[] Read(int maximum, out Snapshot snapshot) {
+                if (!GetFileInformationByHandle(stream.SafeFileHandle, out var info) || !GetFileInformationByHandleEx(stream.SafeFileHandle, 0, out var basic, (uint)Marshal.SizeOf<Basic>())) throw new Win32Exception();
+                if (info.Links != 1 || (basic.Attributes & 0x400) != 0 || stream.Length > maximum) throw new IOException("Index input exceeds bound or is linked.");
+                uint error = GetSecurityInfo(stream.SafeFileHandle, 1, 7, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out var sd);
+                if (error != 0) throw new Win32Exception((int)error);
+                string acl;
+                try { byte[] raw = new byte[GetSecurityDescriptorLength(sd)]; Marshal.Copy(sd, raw, 0, raw.Length); acl = Convert.ToBase64String(raw); } finally { LocalFree(sd); }
+                stream.Position = 0; byte[] data = new byte[stream.Length]; int offset = 0;
+                while (offset < data.Length) { int n = stream.Read(data, offset, data.Length - offset); if (n == 0) throw new EndOfStreamException(); offset += n; }
+                snapshot = new Snapshot { Volume = info.Volume, FileId = ((ulong)info.IndexHigh << 32) | info.IndexLow, Bytes = data.Length, Sha256 = Hash(data), Created = basic.Created, Accessed = basic.Accessed, Written = basic.Written, Changed = basic.Changed, Attributes = basic.Attributes, OwnerGroupDacl = acl };
+                return data;
+            }
+            internal Snapshot Move(string source, string destination, Snapshot expected) {
+                Read(32768, out var before); if (!before.Same(expected)) throw new IOException("Claim preimage changed.");
+                Ordinary(destination); if (File.Exists(destination)) throw new IOException("Retention destination exists; no overwrite or replay.");
+                File.Move(source, destination); // same-volume rename retains file ID and security object, including unqueried SACL
+                var basic = new Basic { Created = expected.Created, Accessed = expected.Accessed, Written = expected.Written, Changed = expected.Changed, Attributes = expected.Attributes };
+                if (!SetFileInformationByHandle(stream.SafeFileHandle, 0, ref basic, (uint)Marshal.SizeOf<Basic>())) throw new Win32Exception();
+                Read(32768, out var after); if (!after.Same(expected)) throw new IOException("Moved claim verification failed; retain partial evidence.");
+                return after;
+            }
+            internal string PhysicalPath() {
+                var value = new StringBuilder(32768); uint size = GetFinalPathNameByHandle(stream.SafeFileHandle, value, (uint)value.Capacity, 0);
+                if (size == 0 || size >= value.Capacity) throw new Win32Exception();
+                string path = value.ToString(); return path.StartsWith("\\\\?\\", StringComparison.Ordinal) ? path.Substring(4) : path;
+            }
+            public void Dispose() => stream.Dispose();
+        }
+    }
+}

@@ -19,8 +19,13 @@ namespace SiemensMCPServer.Mcp
         public object Reference(string reference_id, string expected_revision, string expected_sha256) => guidance.Get(reference_id, expected_revision, expected_sha256, "reference");
         [McpServerTool(Name = "siemens_doctor", ReadOnly = true, OpenWorld = false)]
         [Description("Inspect direct-native identity and guide scope without native API probing or implicit worker/service startup.")]
-        public object Doctor() => new { profile = "native-direct-candidate", version = AppRelease.Identity(typeof(NativeGuidanceTools).Assembly),
+        public object Doctor() {
+            var fence = NativeReferenceFence.Current;
+            if (fence != null) NativeIndexMaintenance.Schedule(fence, fence.Reserve);
+            return new { profile = "native-direct-candidate", version = AppRelease.Identity(typeof(NativeGuidanceTools).Assembly), indexMaintenance = new { status = NativeIndexMaintenance.Status,
+                retainedClaims = fence == null ? null : System.IO.Path.Combine(fence.Root, "state", "retained-inactive"), recovery = "Search both state/active and state/retained-inactive by generation and original owner identity. Retention never clears native journals or attests an exit." },
             lifetime = NativeHostLifetime.Identity, execution = NativeWorkAdmission.Snapshot(), manager = "Not reporting: no shared management endpoint", restart = "unavailable", guidance = guidance.Catalog(),
             nativeAcceptance = "separate coordinated disposable TIA pilot required; metadata is not native acceptance" };
+        }
     }
 }

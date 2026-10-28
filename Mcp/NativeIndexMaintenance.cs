@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace SiemensMCPServer.Mcp
+{
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    internal sealed class IndexClaim {
+        [JsonRequired] public int SchemaVersion { get; set; }
+        [JsonRequired] public string Generation { get; set; } = "";
+        [JsonRequired] public IndexOwner Owner { get; set; } = new IndexOwner();
+        [JsonRequired] public string SnapshotSha256 { get; set; } = "";
+        [JsonRequired] public string Version { get; set; } = "";
+        [JsonRequired] public string State { get; set; } = "";
+        [JsonRequired] public int? ExitCode { get; set; }
+        [JsonRequired] public string NativeOutcome { get; set; } = "";
+    }
+    internal sealed class IndexEntry {
+        public IndexClaim Claim { get; set; } = new IndexClaim();
+        public NativeIndexWindows.Snapshot Preimage { get; set; } = new NativeIndexWindows.Snapshot();
+        public string OwnerObservation { get; set; } = "unknown";
+        public string[] References { get; set; } = Array.Empty<string>();
+    }
+    internal sealed class IndexPlan {
+        public string Format { get; set; } = "siemens-index-plan-v1";
+        public string Root { get; set; } = "";
+        public string Batch { get; set; } = "";
+        public int Reserve { get; set; }
+        public long Epoch { get; set; }
+        public string[] ActiveIds { get; set; } = Array.Empty<string>();
+        public IndexEntry[] Selected { get; set; } = Array.Empty<IndexEntry>();
+        public string[] Blockers { get; set; } = Array.Empty<string>();
+        public int ReferenceFiles { get; set; }
+        public long ReferenceBytes { get; set; }
+        public string ReferenceInventorySha256 { get; set; } = "";
+        public string OriginalExit { get; set; } = "UNKNOWN";
+        public bool NativeUncertaintyCleared { get; set; }
+    }
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    internal sealed class IndexParticipant {
+        public string Format { get; set; } = "";
+        public IndexOwner Owner { get; set; } = new IndexOwner();
+        public string Contract { get; set; } = "";
+        public int Reserve { get; set; }
+    }
+    internal static class NativeIndexMaintenance
+    {
+        internal static readonly JsonSerializerOptions Json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
+        private static readonly HashSet<string> Text = new HashSet<string>(new[] { ".json", ".jsonl", ".xml", ".txt", ".log", ".csv", ".yaml", ".yml", ".scl", ".stl", ".md" }, StringComparer.OrdinalIgnoreCase);
+        private static long nextSchedule;
+        private static int scheduled;
+        private static string last = "not-scheduled";
+        internal static string Status => Volatile.Read(ref last);
+        internal static int Needed(int active, int reserve) {
+            if (active < 0 || active > 128 || reserve < 1 || reserve > 64) throw new ArgumentOutOfRangeException();
+            return Math.Max(0, active - (128 - reserve));
+        }
+        internal static string[] MutexNames(string root) {
+            string plain = Path.GetFullPath(root).TrimEnd('\\', '/');
+            return new[] { plain, plain + "\\" }.Select(p => "Local\\SiemensNativeLauncherLedger-" + NativeIndexWindows.Hash(Encoding.UTF8.GetBytes(p.ToUpperInvariant()))).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        }
+        private static bool Hex(string value, int size) => value != null && Regex.IsMatch(value, "\\A[0-9a-f]{" + size + "}\\z");
+        internal static T Decode<T>(byte[] bytes) {
+            using var document = JsonDocument.Parse(bytes);
+            void Check(JsonElement value) {
+                if (value.ValueKind == JsonValueKind.Object) { var keys = new HashSet<string>(StringComparer.Ordinal); foreach (var p in value.EnumerateObject()) { if (!keys.Add(p.Name)) throw new InvalidDataException("Duplicate index property."); Check(p.Value); } }
+                else if (value.ValueKind == JsonValueKind.Array) foreach (var child in value.EnumerateArray()) Check(child);
+            }
+            Check(document.RootElement); return JsonSerializer.Deserialize<T>(bytes, Json) ?? throw new InvalidDataException("Empty index record.");
+        }
+        internal static void WriteNew(string path, object value) {
+            NativeIndexWindows.Ordinary(path);
+            byte[] raw = JsonSerializer.SerializeToUtf8Bytes(value, Json);
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read); stream.Write(raw, 0, raw.Length); stream.Flush(true);
+        }
+        private static byte[] Read(string path, int maximum, out NativeIndexWindows.Snapshot before) { using var file = new NativeIndexWindows.FileLease(path); return file.Read(maximum, out before); }
+        private static string[] Ids(string root) {
+            NativeIndexWindows.Ordinary(Path.Combine(root, "state", "active"));
+            var paths = Directory.EnumerateFiles(Path.Combine(root, "state", "active"), "*.json").Take(129).ToArray();
+            if (paths.Length > 128 || paths.Any(p => !Hex(Path.GetFileNameWithoutExtension(p), 32))) throw new InvalidDataException("Invalid active generation index; preserve records.");
+            return paths.Select(Path.GetFileNameWithoutExtension).OrderBy(p => p, StringComparer.Ordinal).ToArray()!;
+        }
+        private static string ClaimPath(string root, string id) => Path.Combine(root, "state", "active", id + ".json");
+        private static bool Participates(string root, IndexOwner owner) {
+            string path = Path.Combine(root, "state", "index-participants", owner.Pid + "-" + owner.CreationFileTime + ".json");
+            if (!File.Exists(path)) return false;
+            var p = Decode<IndexParticipant>(Read(path, 4096, out _));
+            return p.Format == "siemens-index-participant-v1" && p.Contract == "execution-reference-fence-v1" && p.Owner.Pid == owner.Pid && p.Owner.CreationFileTime == owner.CreationFileTime && p.Owner.Image == owner.Image && p.Reserve >= 1 && p.Reserve <= 64;
+        }
+        private static bool Gone(string state) => state == "absent" || state == "different";
+        private static IndexEntry Entry(string root, string id) {
+            var claim = Decode<IndexClaim>(Read(ClaimPath(root, id), 32768, out var preimage));
+            if (claim.SchemaVersion != 1 || claim.Generation != id || !Hex(claim.SnapshotSha256, 64) || claim.State != "active" || claim.ExitCode != null || claim.Version.Length < 1 || claim.Version.Length > 64 || claim.NativeOutcome.Length > 1024) throw new InvalidDataException("Unknown claim schema/state; preserve index.");
+            return new IndexEntry { Claim = claim, Preimage = preimage, OwnerObservation = NativeIndexWindows.OwnerState(claim.Owner) };
+        }
+        private static void Deadline(Stopwatch clock) { if (clock.ElapsedMilliseconds > 10000) throw new IOException("Bounded index scan deadline exceeded; no commit."); }
+        private static IEnumerable<string> References(string root) {
+            var pending = new Stack<string>(); pending.Push(root); int count = 0;
+            while (pending.Count != 0) {
+                string directory = pending.Pop(); NativeIndexWindows.Ordinary(directory);
+                foreach (string path in Directory.EnumerateFileSystemEntries(directory)) {
+                    if (++count > 16384) throw new IOException("Reference directory bound exceeded.");
+                    NativeIndexWindows.Ordinary(path);
+                    string rel = path.Substring(root.Length + 1).Replace('\\', '/');
+                    if (Directory.Exists(path)) {
+                        if (rel == "r" || rel == "p" || rel == "CodexMarketplace" || rel == "extensions" || rel == "state/active") continue;
+                        pending.Push(path);
+                    } else if (Text.Contains(Path.GetExtension(path))) yield return path;
+                }
+            }
+        }
+        internal static bool LifecycleOnly(string root, string relative, byte[] raw) {
+            var parts = relative.Split('/');
+            if (parts.Length == 4 && parts[0] == "state" && parts[1] == "retained-inactive" && Hex(parts[2], 32) && parts[3] == "plan.json") {
+                var archived = Decode<IndexPlan>(raw); ValidatePlan(new NativeReferenceFence(root), archived);
+                if (archived.Batch != parts[2]) throw new InvalidDataException("Archived lifecycle plan mismatch.");
+                return true; // typed launcher lifecycle metadata, not a native/session artifact
+            }
+            if (relative.StartsWith("state/index-participants/", StringComparison.Ordinal)) {
+                var p = Decode<IndexParticipant>(raw);
+                if (p.Format != "siemens-index-participant-v1" || p.Contract != "execution-reference-fence-v1" || p.Reserve < 1 || p.Reserve > 64 || relative != "state/index-participants/" + p.Owner.Pid + "-" + p.Owner.CreationFileTime + ".json") throw new InvalidDataException("Unknown participant evidence.");
+                return true;
+            }
+            if (!relative.StartsWith("state/launcher-stages/", StringComparison.Ordinal)) return false;
+            // Only the exact bounded stage schema is lifecycle-only. A native
+            // work-admission stage is retained and still is not native acceptance.
+            if (raw.Length > 32768) throw new InvalidDataException("Oversized lifecycle evidence.");
+            var allowed = new HashSet<string>(new[] { "backend-entered", "metadata-lifetime-installed", "stop-requested", "host-stopping", "work-admission-requested", "main-return-intent", "backend-error", "forced-drain-exit-intent" });
+            int rows = 0;
+            foreach (string line in new UTF8Encoding(false, true).GetString(raw).Split('\n')) {
+                if (line.Length == 0) continue;
+                if (++rows > 64 || Encoding.UTF8.GetByteCount(line) > 4096) throw new InvalidDataException("Lifecycle evidence bound exceeded.");
+                using var d = JsonDocument.Parse(line); var v = d.RootElement;
+                string[] stageFields = { "format", "utc", "identity", "stage", "details", "observedTerminal", "nativeOutcome" };
+                if (!v.EnumerateObject().Select(p => p.Name).OrderBy(p => p).SequenceEqual(stageFields.OrderBy(p => p)) || v.GetProperty("format").GetString() != "siemens-native-stage-v1" || v.GetProperty("observedTerminal").GetString() != "UNKNOWN" || v.GetProperty("nativeOutcome").GetString() != "Inspect native journals separately; this is lifecycle metadata." || !DateTimeOffset.TryParse(v.GetProperty("utc").GetString(), out _) || !allowed.Contains(v.GetProperty("stage").GetString()!)) throw new InvalidDataException("Unknown lifecycle schema.");
+                var owner = Decode<IndexOwner>(Encoding.UTF8.GetBytes(v.GetProperty("identity").GetRawText()));
+                if (relative != "state/launcher-stages/" + owner.Pid + "-" + owner.CreationFileTime + ".jsonl") throw new InvalidDataException("Lifecycle identity mismatch.");
+                // Details must match the stage-specific producer shape, not arbitrary nested payload.
+                string stage = v.GetProperty("stage").GetString()!; var details = v.GetProperty("details");
+                string[] fields = stage == "stop-requested" ? new[] { "code", "reason" } : stage == "main-return-intent" || stage == "forced-drain-exit-intent" ? new[] { "code" } : stage == "backend-error" ? new[] { "type" } : Array.Empty<string>();
+                if (stage == "metadata-lifetime-installed") {
+                    string[] names = { "root", "parent", "maximumSessions", "drainSeconds", "parentRights" };
+                    if (details.ValueKind != JsonValueKind.Object || !details.EnumerateObject().Select(p => p.Name).OrderBy(p => p).SequenceEqual(names.OrderBy(p => p))) throw new InvalidDataException("Lifecycle lifetime schema mismatch.");
+                    var own = Decode<IndexOwner>(Encoding.UTF8.GetBytes(details.GetProperty("root").GetRawText()));
+                    var parent = Decode<IndexOwner>(Encoding.UTF8.GetBytes(details.GetProperty("parent").GetRawText()));
+                    if (own.Pid != owner.Pid || own.CreationFileTime != owner.CreationFileTime || own.Image != owner.Image || parent.Pid < 1 || !long.TryParse(parent.CreationFileTime, out _) || !Path.IsPathRooted(parent.Image) || details.GetProperty("maximumSessions").GetInt32() < 1 || details.GetProperty("maximumSessions").GetInt32() > 64 || details.GetProperty("drainSeconds").GetInt32() < 1 || details.GetProperty("drainSeconds").GetInt32() > 600 || details.GetProperty("parentRights").GetString() != "query-limited-and-synchronize") throw new InvalidDataException("Lifecycle parent identity mismatch.");
+                }
+                else if (fields.Length == 0 ? details.ValueKind != JsonValueKind.Null : details.ValueKind != JsonValueKind.Object || !details.EnumerateObject().Select(p => p.Name).OrderBy(p => p).SequenceEqual(fields.OrderBy(p => p))) throw new InvalidDataException("Unknown lifecycle details.");
+                if (fields.Contains("code") && !details.GetProperty("code").TryGetInt32(out _)) throw new InvalidDataException("Invalid lifecycle code.");
+                if (stage == "stop-requested" && !new[] { "parent-handle-signaled-or-unverifiable", "input-pipe-eof" }.Contains(details.GetProperty("reason").GetString())) throw new InvalidDataException("Unknown stop reason.");
+                if (stage == "backend-error" && !Regex.IsMatch(details.GetProperty("type").GetString() ?? "", "\\A[A-Za-z0-9_.+`]{1,256}\\z")) throw new InvalidDataException("Invalid error type.");
+            }
+            return rows > 0;
+        }
+        private static void ResourceWriters(string root, List<string> blockers, Action? deadline = null) {
+            string directory = Path.Combine(root, "state", "registry", "resources");
+            if (!Directory.Exists(directory)) return;
+            NativeIndexWindows.Ordinary(directory);
+            var paths = Directory.EnumerateFiles(directory, "*.json").Take(4097).ToArray();
+            if (paths.Length > 4096) throw new IOException("Resource reference bound exceeded.");
+            foreach (string path in paths) {
+                deadline?.Invoke();
+                using var document = JsonDocument.Parse(Read(path, 32768, out _)); var record = document.RootElement;
+                IndexOwner Owner(JsonElement value) => new IndexOwner { Pid = value.GetProperty("pid").GetInt32(), CreationFileTime = value.GetProperty("created").GetString()!, Image = value.GetProperty("executable").GetString()! };
+                var owner = Owner(record.GetProperty("owner"));
+                if (!Gone(NativeIndexWindows.OwnerState(owner)) && !Participates(root, owner)) blockers.Add("resource-legacy-or-unverifiable-owner:" + Path.GetFileName(path));
+                var members = record.GetProperty("members").EnumerateArray().Select(Owner).ToList();
+                if (record.TryGetProperty("process", out var process) && process.ValueKind != JsonValueKind.Null) members.Add(Owner(process));
+                string state = record.GetProperty("state").GetString()!;
+                if (Gone(NativeIndexWindows.OwnerState(owner)) && members.Count == 0 && (state == "launching" || state == "uncertain")) blockers.Add("resource-unconfirmed-dispatch:" + Path.GetFileName(path));
+                // A live orphan can still write after its root disappeared. Never
+                // assume that process containment proves its observed termination.
+                foreach (var member in members) if (!Gone(NativeIndexWindows.OwnerState(member)) && Gone(NativeIndexWindows.OwnerState(owner))) blockers.Add("resource-orphan-live-or-unverifiable:" + Path.GetFileName(path));
+            }
+        }
+        internal static IndexPlan Prepare(NativeReferenceFence fence, int reserve) {
+            var clock = Stopwatch.StartNew(); string root = fence.Root; var plan = new IndexPlan { Root = root, Reserve = reserve, Batch = Guid.NewGuid().ToString("N") };
+            using (fence.Exclusive()) plan.Epoch = fence.Epoch();
+            plan.ActiveIds = Ids(root); int required = Needed(plan.ActiveIds.Length, reserve);
+            var entries = plan.ActiveIds.Select(id => { Deadline(clock); return Entry(root, id); }).ToArray();
+            var blockers = new List<string>();
+            string retained = Path.Combine(root, "state", "retained-inactive");
+            if (Directory.Exists(retained)) foreach (string batch in Directory.EnumerateDirectories(retained).Take(4097)) {
+                Deadline(clock); NativeIndexWindows.Ordinary(batch);
+                if (!Hex(Path.GetFileName(batch), 32) || !File.Exists(Path.Combine(batch, "plan.json"))) continue;
+                bool complete = File.Exists(Path.Combine(batch, "retained.json")), restored = File.Exists(Path.Combine(batch, "restored.json"));
+                if ((!complete && !restored) || !restored && Directory.EnumerateFiles(batch, "*.restore-intent.json").Any()) blockers.Add("incomplete-retention-batch:" + Path.GetFileName(batch));
+            }
+            foreach (var e in entries) if (!Gone(e.OwnerObservation) && !Participates(root, e.Claim.Owner)) blockers.Add("legacy-or-unverifiable-writer:" + e.Claim.Generation);
+            ResourceWriters(root, blockers, () => Deadline(clock));
+            var hits = entries.ToDictionary(e => e.Claim.Generation, e => new List<string>());
+            var inventory = new List<object>();
+            foreach (string path in References(root).OrderBy(p => p, StringComparer.Ordinal)) {
+                Deadline(clock); if (++plan.ReferenceFiles > 4096) throw new IOException("Reference file bound exceeded.");
+                byte[] raw = Read(path, 8 * 1024 * 1024, out var metadata); plan.ReferenceBytes += raw.Length;
+                if (plan.ReferenceBytes > 32 * 1024 * 1024) throw new IOException("Reference byte bound exceeded.");
+                string relative = path.Substring(root.Length + 1).Replace('\\', '/'); bool lifecycle = LifecycleOnly(root, relative, raw);
+                inventory.Add(new { relative, metadata.Sha256, metadata.Bytes, lifecycle });
+                if (lifecycle) continue;
+                string text = raw.Length >= 2 && (raw[0] == 255 && raw[1] == 254 || raw[0] == 254 && raw[1] == 255) ? new UnicodeEncoding(raw[0] == 254, true, true).GetString(raw, 2, raw.Length - 2) : new UTF8Encoding(false, true).GetString(raw);
+                var numericTokens = new HashSet<string>(Regex.Matches(text, "(?<![0-9])[0-9]{1,10}(?![0-9])").Cast<Match>().Select(m => m.Value));
+                foreach (var e in entries) {
+                    var owner = e.Claim.Owner;
+                    if (text.Contains(e.Claim.Generation) || text.Contains(owner.CreationFileTime) || numericTokens.Contains(owner.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture))) hits[e.Claim.Generation].Add(relative);
+                }
+            }
+            foreach (var e in entries) e.References = hits[e.Claim.Generation].ToArray();
+            // A positively dead generation cannot become a future native writer.
+            // Existing live/unknown legacy writers block automatic commits globally.
+            plan.ReferenceInventorySha256 = NativeIndexWindows.Hash(JsonSerializer.SerializeToUtf8Bytes(inventory, Json));
+            plan.Selected = entries.Where(e => Gone(e.OwnerObservation) && e.References.Length == 0).OrderBy(e => e.Claim.Generation, StringComparer.Ordinal).Take(required).ToArray();
+            if (plan.Selected.Length != required) blockers.Add("insufficient-unreferenced-proven-dead-claims");
+            plan.Blockers = blockers.ToArray(); Deadline(clock); return plan;
+        }
+        private sealed class CommitLocks : IDisposable {
+            private readonly List<IDisposable> leases = new List<IDisposable>();
+            internal CommitLocks(NativeReferenceFence fence) {
+                try {
+                    leases.Add(fence.Exclusive());
+                    foreach (string name in MutexNames(fence.Root)) {
+                        var m = new Mutex(false, name); bool held; try { held = m.WaitOne(0); } catch (AbandonedMutexException) { held = true; }
+                        if (!held) { m.Dispose(); throw new IOException("Launcher ledger is busy; no commit."); }
+                        leases.Add(new NativeReferenceFence.MutexLease(m));
+                    }
+                    string path = Path.Combine(fence.Root, "state", "registry", "resources", "ledger.lock");
+                    if (File.Exists(path)) {
+                        NativeIndexWindows.Ordinary(path);
+                        var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                        try { file.Lock(0, 1); } catch { file.Dispose(); throw; }
+                        leases.Add(file); // closing the handle releases byte zero
+                    }
+                } catch { Dispose(); throw; }
+            }
+            public void Dispose() { for (int i = leases.Count - 1; i >= 0; i--) leases[i].Dispose(); leases.Clear(); }
+        }
+        private static void ValidatePlan(NativeReferenceFence fence, IndexPlan p) {
+            if (p.Format != "siemens-index-plan-v1" || p.Root != fence.Root || !Hex(p.Batch, 32) || !Hex(p.ReferenceInventorySha256, 64) || p.OriginalExit != "UNKNOWN" || p.NativeUncertaintyCleared || p.Blockers.Length != 0 || p.ActiveIds.Any(id => !Hex(id, 32)) || !p.ActiveIds.SequenceEqual(p.ActiveIds.Distinct().OrderBy(id => id, StringComparer.Ordinal)) || p.Selected.Length != Needed(p.ActiveIds.Length, p.Reserve) || p.Selected.Select(e => e.Claim.Generation).Distinct().Count() != p.Selected.Length || p.Selected.Any(e => !Hex(e.Claim.Generation, 32) || !p.ActiveIds.Contains(e.Claim.Generation) || !Hex(e.Preimage.Sha256, 64) || e.References.Length != 0 || !Gone(e.OwnerObservation))) throw new InvalidDataException("Index plan is blocked or invalid.");
+        }
+        internal static object Apply(NativeReferenceFence fence, IndexPlan plan, bool restore = false) {
+            ValidatePlan(fence, plan);
+            if (!restore) {
+                // Hash/size/ACL reads stay outside the short commit. A matching
+                // epoch under the exclusive fence makes this snapshot current.
+                var fresh = Prepare(fence, plan.Reserve);
+                if (fresh.Epoch != plan.Epoch || fresh.Blockers.Length != 0 || fresh.ReferenceInventorySha256 != plan.ReferenceInventorySha256 || !fresh.Selected.Select(e => e.Claim.Generation).SequenceEqual(plan.Selected.Select(e => e.Claim.Generation))) throw new IOException("Reference snapshot changed; prepare a new reviewed plan.");
+            }
+            string batch = Path.Combine(fence.Root, "state", "retained-inactive", plan.Batch); NativeIndexWindows.Ordinary(batch);
+            var clock = Stopwatch.StartNew();
+            using (var held = new CommitLocks(fence)) {
+                if (fence.Epoch() != plan.Epoch) throw new IOException("Reference writer epoch changed; prepare a new plan.");
+                var ids = Ids(fence.Root); var selected = plan.Selected.Select(e => e.Claim.Generation).ToArray();
+                var expected = restore ? plan.ActiveIds.Except(selected).OrderBy(p => p, StringComparer.Ordinal).ToArray() : plan.ActiveIds;
+                if (!ids.SequenceEqual(expected) || restore && ids.Length + selected.Length > 128) throw new IOException("Active index changed; no replay or implicit restore.");
+                // Re-query every remaining potential writer, not only the moved owners.
+                foreach (string id in ids) { var e = Entry(fence.Root, id); if (!Gone(e.OwnerObservation) && !Participates(fence.Root, e.Claim.Owner)) throw new IOException("Legacy/unverifiable writer appeared; no commit."); }
+                var resourceBlockers = new List<string>(); ResourceWriters(fence.Root, resourceBlockers, () => { if (clock.ElapsedMilliseconds > 500) throw new IOException("Short commit preflight deadline exceeded."); });
+                if (resourceBlockers.Count != 0) throw new IOException("Native resource writer is not fenced; no commit.");
+                if (!restore && Directory.Exists(batch)) throw new IOException("Batch already exists; inspect partial evidence.");
+                var claims = new List<NativeIndexWindows.FileLease>();
+                try {
+                    foreach (var e in plan.Selected) {
+                        if (!Gone(NativeIndexWindows.OwnerState(e.Claim.Owner))) throw new IOException("Owner is live/unknown; preserved.");
+                        string source = restore ? Path.Combine(batch, e.Claim.Generation + ".json") : ClaimPath(fence.Root, e.Claim.Generation);
+                        var file = new NativeIndexWindows.FileLease(source, true); claims.Add(file); file.Read(32768, out var current);
+                        if (!current.Same(e.Preimage)) throw new IOException("Claim preimage changed; preserved.");
+                    }
+                    if (clock.ElapsedMilliseconds > 500) throw new IOException("Short commit preflight deadline exceeded; no move.");
+                    if (!restore) { Directory.CreateDirectory(batch); WriteNew(Path.Combine(batch, "plan.json"), plan); }
+                    // Pending intent is durable before each move. A partial failure is never retried.
+                    for (int i = 0; i < plan.Selected.Length; i++) {
+                        if (clock.ElapsedMilliseconds > 1000) throw new IOException("Commit deadline exceeded; preserve partial batch and do not retry.");
+                        var e = plan.Selected[i]; string active = ClaimPath(fence.Root, e.Claim.Generation), retained = Path.Combine(batch, e.Claim.Generation + ".json");
+                        WriteNew(Path.Combine(batch, e.Claim.Generation + (restore ? ".restore-intent.json" : ".move-intent.json")), new { format = "siemens-index-move-v1", generation = e.Claim.Generation, originalExit = "UNKNOWN", nativeUncertaintyCleared = false, preimage = e.Preimage });
+                        claims[i].Move(restore ? retained : active, restore ? active : retained, e.Preimage);
+                    }
+                    var after = Ids(fence.Root); var expectedAfter = restore ? plan.ActiveIds : expected.Except(selected).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+                    if (!after.SequenceEqual(expectedAfter)) throw new IOException("Index drift after moves; inspect retained partial evidence.");
+                    WriteNew(Path.Combine(batch, restore ? "restored.json" : "retained.json"), new { format = "siemens-index-result-v1", originalExit = "UNKNOWN", nativeUncertaintyCleared = false, count = selected.Length, active = after.Length });
+                    return new { state = restore ? "restored" : "retained-inactive-unknown", archive = batch, active = after.Length, free = 128 - after.Length, reserve = plan.Reserve, moved = selected.Length, originalExit = "UNKNOWN", nativeUncertaintyCleared = false, elapsedMilliseconds = clock.ElapsedMilliseconds };
+                } finally { foreach (var file in claims) file.Dispose(); }
+            }
+        }
+        internal static void Schedule(NativeReferenceFence fence, int reserve) {
+            long now = Stopwatch.GetTimestamp();
+            if (now < Interlocked.Read(ref nextSchedule) || Interlocked.CompareExchange(ref scheduled, 1, 0) != 0) return;
+            Interlocked.Exchange(ref nextSchedule, now + 60L * Stopwatch.Frequency);
+            ThreadPool.QueueUserWorkItem(_ => {
+                try {
+                    fence.Register();
+                    // Runs only after host startup. This coalescing lock does not
+                    // reserve a metadata connection or an engineering work slot.
+                    using var mutex = new Mutex(false, "Local\\SiemensIndexScan-" + NativeIndexWindows.Hash(Encoding.UTF8.GetBytes(fence.Root.ToUpperInvariant())));
+                    bool owned; try { owned = mutex.WaitOne(0); } catch (AbandonedMutexException) { owned = true; }
+                    if (!owned) { Volatile.Write(ref last, "coalesced-peer-scan"); return; }
+                    try {
+                        if (Needed(Ids(fence.Root).Length, reserve) == 0) { Volatile.Write(ref last, "headroom-satisfied"); return; }
+                        var p = Prepare(fence, reserve);
+                        if (p.Blockers.Length != 0) Volatile.Write(ref last, "retained-blocked:" + p.Blockers[0]);
+                        else if (p.Selected.Length == 0) Volatile.Write(ref last, "headroom-satisfied");
+                        else { Apply(fence, p); Volatile.Write(ref last, "headroom-restored-unknown-outcomes-retained"); }
+                    } finally { mutex.ReleaseMutex(); }
+                } catch (Exception ex) { Volatile.Write(ref last, "retained-refused:" + ex.GetType().Name); }
+                finally { Interlocked.Exchange(ref scheduled, 0); }
+            });
+        }
+    }
+}

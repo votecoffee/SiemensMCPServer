@@ -45,7 +45,7 @@ The server does not provide device download, runtime control, watch or force ope
 
 Routine native updates preserve the small launcher executable so its Siemens Openness approval can remain valid. New candidates package bundled features and guidance as hash-pinned archives, expand workers after execution admission and retain payload read leases. Concurrent cold startup acceptance remains pending; see the [native launcher design and approval behavior](docs/NATIVE-LAUNCHER.md).
 
-Development candidates also retain bounded, stage-only backend lifecycle diagnostics. These keep terminal outcomes explicitly unknown and do not automatically reconcile retained launcher claims; see [lifecycle diagnostics and retention limits](docs/NATIVE-INDEX-RETENTION.md).
+Development candidates retain bounded lifecycle diagnostics with terminal outcomes explicitly unknown. Candidate managed index retention preserves original claims and native barriers, with an independent reviewed maintenance command for a full index; legacy or unverifiable writers block automatic retention. See [lifecycle diagnostics and retention limits](docs/NATIVE-INDEX-RETENTION.md).
 
 The direct native host includes explicit detach, four revision/hash-pinned guidance tools, retained parent identity, bounded EOF drain and Windows Job process/memory limits. The GUI exposes the shared Safeguards policy. Exact worker and TIA attachment claims retain ownership and uncertainty; no automatic cleanup of user-owned TIA or write replay is enabled. A packaged Comfort V15.1 pilot passed a selected screen edit, exact readback, compile, save/reopen, restoration and attached worker reload. See the [validation scope](plugin/NATIVE-ACCEPTANCE.md); other operations and families need their own acceptance.
 

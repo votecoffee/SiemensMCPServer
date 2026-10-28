@@ -12,6 +12,7 @@ namespace SiemensMCPServer.Mcp
         private static int maximum, processes, memory, metadataMemory;
         private static string prefix = "";
         private static Slot? slot;
+        private static IDisposable? referenceWriter;
         internal static void Configure(int max, int processLimit, int memoryMiB, int metadataMiB, string? testPrefix = null)
         {
             lock (sync) {
@@ -32,9 +33,13 @@ namespace SiemensMCPServer.Mcp
                     if (!slot.Active) throw new InvalidOperationException("Previous execution release is unconfirmed. End this root after inspecting its evidence; no work dispatched.");
                     return;
                 }
-                var candidate = new Slot(prefix, maximum); slot = candidate;
-                try { OwnedWorkerJob.Configure(processes, memory); }
-                catch { candidate.Dispose(); slot = null; throw; }
+                var writer = NativeReferenceFence.Current?.Writer();
+                Slot? candidate = null;
+                try {
+                    candidate = new Slot(prefix, maximum); slot = candidate;
+                    OwnedWorkerJob.Configure(processes, memory); referenceWriter = writer;
+                }
+                catch { candidate?.Dispose(); slot = null; writer?.Dispose(); throw; }
                 Console.Error.WriteLine("Siemens native work admitted: slot=" + slot.Index + "; processes=" + processes + "; memoryMiB=" + memory);
             }
         }
@@ -44,6 +49,7 @@ namespace SiemensMCPServer.Mcp
                 if (slot == null) return true;
                 if (!OwnedWorkerJob.TryMetadataBudget(metadataMemory)) return false;
                 slot.Dispose(); slot = null;
+                referenceWriter?.Dispose(); referenceWriter = null;
                 Console.Error.WriteLine("Siemens native work released after explicit detach; discovery budget restored.");
                 return true;
             }

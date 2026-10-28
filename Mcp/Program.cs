@@ -21,6 +21,7 @@ namespace SiemensMCPServer.Mcp
                     Console.WriteLine(AppRelease.Identity(typeof(Program).Assembly));
                     return 0; // no SDK host, native resource owner, worker or TIA API is initialized
                 }
+                if (args.Length > 0 && args[0] == "--native-index-maintenance") return NativeIndexCommand.Run(args);
                 NativeLifecycleDiagnostics.Start();
                 string? version = Environment.GetEnvironmentVariable("TIA_PORTAL_VERSION");
                 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SiemensMCPServer", "Mcp", "Sessions");
@@ -51,6 +52,7 @@ namespace SiemensMCPServer.Mcp
                 OwnedWorkerJob.Install(1, metadataMemory);
                 NativeHostLifetime.Install(initial.MaxMetadataFrontends, initial.StdioDrainTimeoutSeconds, testNamespace == null ? null : testNamespace + "metadata-");
                 NativeLifecycleDiagnostics.Record("metadata-lifetime-installed", NativeHostLifetime.Identity);
+                NativeReferenceFence.Configure(initial.MaxMetadataFrontends);
                 NativeWorkAdmission.Configure(initial.MaxMcpFrontends, initial.MaxProcessTreeSize, initial.MaxOwnedJobMemoryMiB, metadataMemory, testNamespace == null ? null : testNamespace + "work-");
                 ResourceOwnership.Initialize(initial.MaxOwnedResources);
                 if (!explicitArtifactRoot && initial.McpArtifactRoot.Length != 0) root = initial.McpArtifactRoot;
@@ -79,6 +81,7 @@ namespace SiemensMCPServer.Mcp
                 using (var host = builder.Build()) {
                     var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
                     lifetime.ApplicationStopping.Register(() => { NativeLifecycleDiagnostics.Record("host-stopping"); runtimeInstance?.BeginStop(); NativeHostLifetime.BeginDrain("host-or-stdio-completion"); });
+                    lifetime.ApplicationStarted.Register(() => { var fence = NativeReferenceFence.Current; if (fence != null) NativeIndexMaintenance.Schedule(fence, initial.MaxMetadataFrontends); });
                     NativeHostLifetime.BindStop(lifetime.StopApplication);
                     await host.RunAsync().ConfigureAwait(false);
                 }
