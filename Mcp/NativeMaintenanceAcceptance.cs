@@ -72,7 +72,9 @@ namespace SiemensMCPServer.Mcp
                     if ((File.Exists(p) || Directory.Exists(p)) && (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Linked acceptance input.");
                 // WRITE_ATTRIBUTES is used solely for documented access-time
                 // suppression; it never restores or changes a persisted time.
-                var handle = CreateFile(path, 0x80000100, replaceable ? 5u : 1u, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+                string full = Path.GetFullPath(path);
+                string extended = full.StartsWith(@"\\?\", StringComparison.Ordinal) ? full : full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full.Substring(2) : @"\\?\" + full;
+                var handle = CreateFile(extended, 0x80000100, replaceable ? 5u : 1u, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
                 if (handle.IsInvalid) { handle.Dispose(); throw new System.ComponentModel.Win32Exception(); }
                 long suppress = -1;
                 if (!SetFileTime(handle, IntPtr.Zero, ref suppress, IntPtr.Zero)) { handle.Dispose(); throw new System.ComponentModel.Win32Exception(); }
