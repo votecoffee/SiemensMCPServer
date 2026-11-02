@@ -34,7 +34,7 @@ try {
     if(-not $PilotOnly) {
         if(-not $AcceptanceReceipt){throw 'Exact-package native acceptance receipt is required'}
         $accepted=Get-Content -LiteralPath $AcceptanceReceipt -Raw -Encoding UTF8|ConvertFrom-Json
-        if($accepted.format -ceq 'siemens-native-maintenance-acceptance-v1') {
+        if($accepted.format -ceq 'siemens-native-maintenance-acceptance-v1' -or $accepted.format -ceq 'siemens-native-maintenance-acceptance-v2') {
             if(-not $ExpectedSelectionSha256){throw 'Maintenance adoption requires an exact normal selection preimage'}
             $maintenance=$true
         } else {

@@ -24,6 +24,20 @@ namespace SiemensMCPServer.Mcp
         internal const string RetentionPackage = "c2eaa07323063311e14a5baeddff4cad3577d71432fa5ea5d3db9e7032e64f05";
         internal const string BaselineSnapshot = "9b11f3bde4fc0967505dbcf1fae2c6fb42588570e9c06251fdaed109f2897636";
         internal static readonly string[] Roles = { "metadata", "scope", "worker-lifetime", "retention" };
+        // V2 is a separate, exact upgrade of the retained 140421 acceptance.
+        // V1 proof packages and their native scope are never relabeled as V2 tests.
+        internal const string UpgradeFormat = "siemens-native-maintenance-acceptance-v2";
+        internal const string InstalledPackage = "5c327a2b680b1d620fcb048d96150b9baa21d74d486f1f9c0468912d45f052e9";
+        internal const string InstalledCommit = "650bb4ff4e27775cb1c4de1c9e3dade230508db7";
+        internal const string InstalledSnapshot = "4d74d02aff90237ebae40ef28e919970e17b20b07e9d2a227fa1b0a1e382bfb6";
+        internal const string RetainedAcceptance = "332d38b3103a344ece0cb37682df5becdc9557dc17a176439cbceddbb03389c4";
+        internal const string ManagementPackage = "3abcf94ff70af664aec66846a0bbe6d87fa054b259eca9a61f1dfb6e643cecb3";
+        internal const string ManagementCommit = "53a39a88b1f45a8006873a2ae08f5b03daa19d94";
+        internal const string ManagementBackend = "58e4fd3bcaec26480464449fe76efeb557c077addb8b5dba3e6a9663c55559fa";
+        internal const string ManagementClosure = "d086f8f8fe5cb7398e8e52cd70aa8506af288dd78c106f649b0c4d5ede1f5f3d";
+        internal const string ManagementReceipt = "43b966d8f0e1bc9ec1ee9d9e9af9a8c91814f76971af6f433b0eddc04a0a9178";
+        internal const string ManagementReview = "e833bbd83a9e4ddd4d6fbbde8f42b1beab9193402e2bd3797f351233fe9cac8e";
+        internal const string UpgradeInstaller = "068137330f30c2fd350ef30344b203180c4b750cac7ce6048ce5f1199f534b22";
         // Exact already-reviewed 124155 runtime source. New native changes need
         // the original full gate; a receipt cannot enlarge this set or its hashes.
         internal static readonly Dictionary<string, string> Runtime = new Dictionary<string, string>(StringComparer.Ordinal) {
@@ -46,11 +60,24 @@ namespace SiemensMCPServer.Mcp
             ["Properties/ReleaseVersionInfo.cs"] = "172b1afc9082d69cfa7e24ff6e6e46a86ef1fbc4be55664ca36fe0ff2a27ab25",
             ["plugin/app-version.json"] = "fa6cdf7b104f2477141496a2b28ff5ca256cad33205c276f062b2be057dbe555"
         };
+        internal static Dictionary<string, string> ReviewedRuntime() {
+            var result = new Dictionary<string, string>(Runtime, StringComparer.Ordinal) {
+                // Buffered bounded diagnostics, retained ancestor handles and
+                // deferred automatic scheduling; see the exact delta reference.
+                ["Mcp/NativeIndexCommand.cs"] = "de5490567b1f5e90997cdfa7d9666f5a1424ac0d840a688eb2a86969d5b33393",
+                ["Mcp/NativeIndexMaintenance.cs"] = "2fad17def513870a5ca64ab7cc18db125ecff5f87200f9d377c4a0a54f093f4c",
+                ["Mcp/NativeIndexWindows.cs"] = "60f14b06995d6ff0b1b3ac8c5843429b594a360d0bdfd0f31d0d65473d33c777",
+                ["Mcp/Program.cs"] = "14c62314953fda46fc52a92803166bef2fe42dbdb3da7bdeaf147f1bb92c9770",
+                ["Mcp/NativeIndexTrace.cs"] = "5478ba86ea27e60b535d322575e97377f7f36d44871835acecb25d0f635a4321"
+            };
+            return result;
+        }
         internal sealed class Package {
             internal string Hash = "", Commit = "", Version = "", Api = "", SourceHash = "", BackendHash = "";
             internal Dictionary<string, string> Sources = new Dictionary<string, string>(StringComparer.Ordinal);
             internal Dictionary<string, string> Assets = new Dictionary<string, string>(StringComparer.Ordinal);
             internal Dictionary<string, string> VersionInputs = new Dictionary<string, string>(StringComparer.Ordinal);
+            internal Dictionary<string, string> ServerFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         }
         internal sealed class Model {
             internal JsonElement Receipt, Review, Delta, NativeReceipt, Bridge;
@@ -60,6 +87,9 @@ namespace SiemensMCPServer.Mcp
             internal string Selection = "", Snapshot = "", Policy = "", NativeReceiptHash = "", DeltaHash = "";
             internal bool AllowWrites, OverrideAbsent;
             internal Dictionary<string, Tuple<string, string>> Assets = new Dictionary<string, Tuple<string, string>>(StringComparer.Ordinal);
+            internal Model? Retained;
+            internal string RetainedHash = "";
+            internal JsonElement RetentionReview;
         }
         public sealed class Lease : IDisposable {
             private readonly List<IDisposable> files = new List<IDisposable>();
@@ -130,6 +160,7 @@ namespace SiemensMCPServer.Mcp
             var sourceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in Json(Member("source-manifest.json")).EnumerateArray()) { string name = Relative(Text(row, "path")); Need(sourceNames.Add(name) && Add(result.Sources, name, Digest(row, "sha256")), "Duplicate source input."); }
             foreach (var name in seen.Where(n => n.StartsWith("native-launcher-assets/", StringComparison.Ordinal))) result.Assets.Add(name.Substring(23), Hash(Member(name)));
+            foreach (var name in seen.Where(n => n.StartsWith("server/", StringComparison.Ordinal))) result.ServerFiles.Add(name.Substring(7), Hash(Member(name)));
             if (entries.ContainsKey("maintenance-version-inputs.json")) {
                 var v = Json(Member("maintenance-version-inputs.json")); Keys(v, "format", "files"); Need(Text(v, "format") == "siemens-maintenance-version-inputs-v1", "Version input format.");
                 foreach (var row in v.GetProperty("files").EnumerateArray()) { Keys(row, "path", "text"); Need(Add(result.VersionInputs, Text(row, "path"), Text(row, "text")), "Duplicate version input."); }
@@ -139,7 +170,9 @@ namespace SiemensMCPServer.Mcp
         public static Lease Validate(string receiptPath, string packagePath, string preparedSource, string root, string expectedSelection, bool allowWrites) {
             var lease = new Lease();
             try {
-                var receipt = Json(lease.Read(receiptPath, 2 * 1024 * 1024)); Header(receipt);
+                var receipt = Json(lease.Read(receiptPath, 2 * 1024 * 1024));
+                if (Text(receipt, "format") == UpgradeFormat) { lease.ReportJson = CheckUpgrade(LoadUpgrade(lease, receipt, packagePath, preparedSource, root, expectedSelection, allowWrites)); return lease; }
+                Header(receipt);
                 var model = new Model { Receipt = receipt, AllowWrites = allowWrites };
                 model.Candidate = ReadPackage(lease, packagePath, Digest(receipt, "candidateZipSha256"), preparedSource);
                 var b = receipt.GetProperty("baseline"); Keys(b, "package", "selectionSha256", "snapshotSha256", "policySha256", "allowWrites", "assets");
@@ -166,6 +199,100 @@ namespace SiemensMCPServer.Mcp
                 }
                 lease.ReportJson = Check(model); return lease;
             } catch { lease.Dispose(); throw; }
+        }
+        private static void UpgradeHeader(JsonElement r) {
+            Keys(r, "format", "candidateZipSha256", "candidateSourceCommit", "baseline", "retainedMaintenance", "retentionReview", "delta", "proofs", "review", "newNativeSemanticsTested");
+            Need(Text(r, "format") == UpgradeFormat, "Maintenance upgrade format."); No(r, "newNativeSemanticsTested");
+        }
+        private static void LoadProofs(Lease lease, Model m) {
+            foreach (var e in m.Receipt.GetProperty("proofs").EnumerateArray()) {
+                Keys(e, "role", "package", "receipt"); string role = Text(e, "role"); Need(Roles.Contains(role) && !m.Proofs.ContainsKey(role), "Unknown/duplicate proof role.");
+                var package = e.GetProperty("package"); Keys(package, "path", "sha256"); m.ProofPackages.Add(role, ReadPackage(lease, Text(package, "path"), Digest(package, "sha256")));
+                m.Proofs.Add(role, Json(Ref(lease, e.GetProperty("receipt"))));
+            }
+        }
+        private static Model LoadUpgrade(Lease lease, JsonElement r, string packagePath, string prepared, string root, string expectedSelection, bool allowWrites) {
+            UpgradeHeader(r); var m = new Model { Receipt = r, AllowWrites = allowWrites };
+            m.Candidate = ReadPackage(lease, packagePath, Digest(r, "candidateZipSha256"), prepared);
+            var b = r.GetProperty("baseline"); Keys(b, "package", "selectionSha256", "snapshotSha256", "policySha256", "allowWrites", "assets"); var p = b.GetProperty("package"); Keys(p, "path", "sha256");
+            Need(Digest(p, "sha256") == InstalledPackage, "Unsupported upgrade baseline package."); m.Baseline = ReadPackage(lease, Text(p, "path"), InstalledPackage);
+            root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+            byte[] pointer = lease.Read(Path.Combine(root, "launcher", "current.json"), 4096, true); m.Selection = Hash(pointer);
+            Need(expectedSelection != "" && m.Selection == expectedSelection, "Maintenance upgrade requires exact normal CAS preimage.");
+            var pd = Json(pointer); Keys(pd, "schemaVersion", "snapshotSha256"); Number(pd, "schemaVersion", 1); m.Snapshot = Digest(pd, "snapshotSha256"); Need(m.Snapshot == InstalledSnapshot, "Unsupported upgrade snapshot.");
+            byte[] snapshot = lease.Read(Path.Combine(root, "launcher", "snapshots", m.Snapshot + ".json"), 1024 * 1024); Need(Hash(snapshot) == m.Snapshot, "Installed upgrade snapshot changed."); var data = Json(snapshot);
+            Need(Text(data, "profile") == "direct-native" && Text(data, "packageSha256") == InstalledPackage && Text(data, "version") == "26.1028.140421" && Text(data, "tiaVersion") == m.Candidate.Api && data.GetProperty("allowWrites").GetBoolean() == allowWrites, "Installed upgrade baseline changed.");
+            string runtime = Relative(Text(data, "runtime")); Need(runtime == "r/" + InstalledPackage.Substring(0, 16), "Installed upgrade runtime differs.");
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in data.GetProperty("files").EnumerateArray()) {
+                string n = Relative(Text(e, "path")); m.Baseline.ServerFiles.TryGetValue(n, out string hash); Need(names.Add(n) && hash == Digest(e, "sha256"), "Incomplete or substituted baseline snapshot inventory.");
+                byte[] raw = lease.Read(Path.Combine(root, runtime, n), 64 * 1024 * 1024); Need(raw.LongLength == e.GetProperty("bytes").GetInt64() && Hash(raw) == hash, "Installed upgrade runtime changed.");
+            }
+            Need(names.Count == m.Baseline.ServerFiles.Count, "Omitted baseline runtime file.");
+            m.Policy = Hash(lease.Read(Path.Combine(root, "settings", "safeguards.json"), 1024 * 1024)); m.OverrideAbsent = !File.Exists(Path.Combine(root, "extensions", "active.json"));
+            foreach (var asset in m.Baseline.Assets) { string file = Path.Combine(root, asset.Key); m.Assets.Add(asset.Key, Tuple.Create(Hash(lease.Read(file, 1024 * 1024)), File.GetLastWriteTimeUtc(file).ToFileTimeUtc().ToString(CultureInfo.InvariantCulture))); }
+            Need(Digest(r.GetProperty("retainedMaintenance"), "sha256") == RetainedAcceptance, "Unsupported retained acceptance."); byte[] prior = Ref(lease, r.GetProperty("retainedMaintenance")); m.RetainedHash = Hash(prior);
+            // Historical preimages are read from the pinned retained receipt, not
+            // represented as a current installed pointer or a fresh native test.
+            var old = Json(prior); Header(old); var ob = old.GetProperty("baseline"); var op = ob.GetProperty("package");
+            var retained = new Model { Receipt = old, Candidate = m.Baseline, Baseline = ReadPackage(lease, Text(op, "path"), Digest(op, "sha256")), Selection = Digest(ob, "selectionSha256"), Snapshot = Digest(ob, "snapshotSha256"), Policy = Digest(ob, "policySha256"), AllowWrites = ob.GetProperty("allowWrites").GetBoolean(), OverrideAbsent = true };
+            foreach (var e in ob.GetProperty("assets").EnumerateArray()) Need(Add(retained.Assets, Text(e, "name"), Tuple.Create(Digest(e, "sha256"), Text(e, "lastWriteFileTime"))), "Duplicate historical asset.");
+            retained.NativeReceiptHash = Digest(old, "nativeBaselineReceiptSha256"); byte[] native = lease.Read(Path.Combine(root, "acceptance", retained.NativeReceiptHash + ".json"), 2 * 1024 * 1024); Need(Hash(native) == retained.NativeReceiptHash, "Retained native receipt changed."); retained.NativeReceipt = Json(native);
+            retained.Bridge = Json(Ref(lease, old.GetProperty("baselineBridge"))); byte[] od = Ref(lease, old.GetProperty("delta")); retained.Delta = Json(od); retained.DeltaHash = Hash(od); retained.Review = Json(Ref(lease, old.GetProperty("review"))); LoadProofs(lease, retained); m.Retained = retained;
+            byte[] delta = Ref(lease, r.GetProperty("delta")); m.Delta = Json(delta); m.DeltaHash = Hash(delta); m.Review = Json(Ref(lease, r.GetProperty("review")));
+            Need(Digest(r.GetProperty("retentionReview"), "sha256") == ManagementReview, "Unreviewed retention implementation."); m.RetentionReview = Json(Ref(lease, r.GetProperty("retentionReview"))); LoadProofs(lease, m); return m;
+        }
+        internal static string CheckUpgrade(Model m) {
+            var r = m.Receipt; UpgradeHeader(r); var b = r.GetProperty("baseline");
+            Need(m.Retained != null && m.RetainedHash == RetainedAcceptance && Digest(r.GetProperty("retainedMaintenance"), "sha256") == RetainedAcceptance, "Missing exact retained maintenance chain.");
+            var old = m.Retained!; Check(old); // All four V1 roles and original native scope remain required.
+            Need(old.Candidate.Hash == InstalledPackage && old.Candidate.Commit == InstalledCommit && m.Baseline.Hash == InstalledPackage && m.Baseline.Commit == InstalledCommit && m.Baseline.Hash == Digest(b.GetProperty("package"), "sha256") && m.Baseline.SourceHash == old.Candidate.SourceHash && m.Baseline.Version == "26.1028.140421" && m.Baseline.Api == m.Candidate.Api, "Unsupported retained upgrade baseline.");
+            Need(m.Candidate.Hash == Digest(r, "candidateZipSha256") && m.Candidate.Commit == Text(r, "candidateSourceCommit"), "Upgrade candidate binding differs.");
+            Need(m.Selection == Digest(b, "selectionSha256") && m.Snapshot == InstalledSnapshot && m.Snapshot == Digest(b, "snapshotSha256") && m.Policy == Digest(b, "policySha256") && m.Policy == old.Policy && m.AllowWrites == b.GetProperty("allowWrites").GetBoolean() && m.AllowWrites == old.AllowWrites && m.OverrideAbsent, "Upgrade selection/policy/permission preimage changed.");
+            Need(m.Assets.Count == 12 && m.Candidate.Assets.Count == 12 && m.Baseline.Assets.Count == 12 && b.GetProperty("assets").GetArrayLength() == 12, "Upgrade launcher asset inventory differs.");
+            var assetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in b.GetProperty("assets").EnumerateArray()) {
+                Keys(e, "name", "sha256", "lastWriteFileTime"); string n = Text(e, "name"); Need(assetNames.Add(n) && m.Assets.ContainsKey(n) && old.Assets.ContainsKey(n) && m.Assets[n].Equals(old.Assets[n]) && m.Assets[n].Item1 == Digest(e, "sha256") && m.Assets[n].Item2 == Text(e, "lastWriteFileTime") && m.Candidate.Assets[n] == m.Baseline.Assets[n] && m.Candidate.Assets[n] == m.Assets[n].Item1, "Approved launcher path identity/bytes/time changed.");
+            }
+            foreach (var e in Runtime) Need(m.Baseline.Sources.TryGetValue(e.Key, out string hash) && hash == e.Value, "Old maintenance preimage differs.");
+            Need(!m.Baseline.Sources.ContainsKey("Mcp/NativeIndexTrace.cs"), "Unexpected old diagnostic source."); CheckSources(m, true); CheckDelta(m);
+            Need(m.Proofs.Count == Roles.Length && m.ProofPackages.Count == Roles.Length && Roles.All(m.Proofs.ContainsKey), "Missing upgrade acceptance role.");
+            var refs = r.GetProperty("proofs").EnumerateArray().ToArray(); Need(refs.Length == Roles.Length && refs.Select(e => Text(e, "role")).Distinct().Count() == Roles.Length, "Upgrade proof inventory differs.");
+            foreach (string role in Roles) {
+                var package = m.ProofPackages[role]; var reference = refs.Single(e => Text(e, "role") == role); Keys(reference, "role", "package", "receipt"); Need(Digest(reference.GetProperty("package"), "sha256") == package.Hash, "Upgrade proof package binding differs.");
+                if (role == "metadata") { Need(package.Hash == m.Candidate.Hash && package.BackendHash == m.Candidate.BackendHash && package.SourceHash == m.Candidate.SourceHash, "Metadata proof is not this candidate."); CheckProof(role, m.Proofs[role], package); CheckAutomaticMetadata(m.Proofs[role], package); }
+                else if (role == "retention") {
+                    Need(package.Hash == ManagementPackage && package.Commit == ManagementCommit && package.BackendHash == ManagementBackend && Digest(reference.GetProperty("receipt"), "sha256") == ManagementReceipt, "Old/synthetic/unreviewed retention proof substitution.");
+                    foreach (var e in ReviewedRuntime()) Need(package.Sources.TryGetValue(e.Key, out string hash) && hash == e.Value, "Retention proof does not cover exact reviewed implementation."); CheckManagement(m.Proofs[role], m.RetentionReview);
+                } else {
+                    var retainedRef = old.Receipt.GetProperty("proofs").EnumerateArray().Single(e => Text(e, "role") == role);
+                    Need(package.Hash == LifetimePackage && Digest(reference.GetProperty("receipt"), "sha256") == Digest(retainedRef.GetProperty("receipt"), "sha256"), "Inherited scope/lifetime evidence was substituted.");
+                    foreach (var e in Runtime.Where(e => e.Key != "Mcp/NativeIndexMaintenance.cs")) Need(package.Sources.TryGetValue(e.Key, out string hash) && hash == e.Value, "Inherited proof source differs."); CheckProof(role, m.Proofs[role], package);
+                }
+            }
+            Need(Digest(r.GetProperty("retentionReview"), "sha256") == ManagementReview, "Retention review binding differs."); var review = m.Review;
+            Keys(review, "format", "approved", "candidateZipSha256", "candidateSourceCommit", "baselineSnapshotSha256", "retainedMaintenanceSha256", "retentionReviewSha256", "deltaSha256", "proofs");
+            Need(Text(review, "format") == "siemens-native-maintenance-review-v2", "Upgrade review format."); Yes(review, "approved");
+            Need(Digest(review, "candidateZipSha256") == m.Candidate.Hash && Text(review, "candidateSourceCommit") == m.Candidate.Commit && Digest(review, "baselineSnapshotSha256") == m.Snapshot && Digest(review, "retainedMaintenanceSha256") == RetainedAcceptance && Digest(review, "retentionReviewSha256") == ManagementReview && Digest(review, "deltaSha256") == m.DeltaHash, "Upgrade independent review binding differs.");
+            var pins = review.GetProperty("proofs").EnumerateArray().ToArray(); Need(pins.Length == Roles.Length && pins.Select(e => Text(e, "role")).Distinct().Count() == Roles.Length, "Reviewed upgrade proof inventory differs.");
+            foreach (var e in refs) { var pin = pins.Single(p => Text(p, "role") == Text(e, "role")); Keys(pin, "role", "packageSha256", "receiptSha256"); Need(Digest(pin, "packageSha256") == Digest(e.GetProperty("package"), "sha256") && Digest(pin, "receiptSha256") == Digest(e.GetProperty("receipt"), "sha256"), "Reviewed upgrade proof differs."); }
+            return JsonSerializer.Serialize(new { kind = UpgradeFormat, candidateZipSha256 = m.Candidate.Hash, installedBaselinePackageSha256 = InstalledPackage, retainedMaintenanceSha256 = RetainedAcceptance, historicalNativePackageSha256 = NativePackage, inheritedNativeScope = Text(old.NativeReceipt, "scope"), newNativeSemanticsTested = false, changedMechanismProofs = Roles, publication = "Requires independent review and installer CAS; no new native/PLC/Unified/controller acceptance." });
+        }
+        private static void CheckAutomaticMetadata(JsonElement e, Package package) {
+            Need(Digest(e, "backendSha256") == package.BackendHash, "Metadata backend mismatch."); No(e, "nativeApiCalled"); No(e, "tiaStartedOrAttached"); Number(e, "featureWorkerCalls", 0); Number(e, "wholeCycleLimitSeconds", 20);
+            double seconds = e.GetProperty("cycleSeconds").GetDouble(); Need(!double.IsNaN(seconds) && !double.IsInfinity(seconds) && seconds > 0 && seconds <= 20, "Metadata/automatic-retention cycle exceeded original bound.");
+            Yes(e, "allOriginalActorsAccounted"); var actors = e.GetProperty("originalActors").EnumerateArray().ToArray(); Need(actors.Length >= 1 && actors.Length <= 2, "Metadata actor bound differs."); var job = e.GetProperty("originalJobAccounting"); Number(job, "total", actors.Length); Number(job, "active", 0); Number(job, "terminated", 0);
+            foreach (var actor in actors) { Yes(actor, "membershipVerifiedBeforeIdentity"); Terminal(actor.GetProperty("terminalBeforeClose")); }
+            var a = e.GetProperty("automaticRetention"); Need(Text(a, "source") == "production-automatic-scheduler", "Automatic scheduler was not exercised."); Number(a, "seeded", 112); Number(a, "activeBefore", 113); Number(a, "reserve", 32); Number(a, "moved", 17); Number(a, "activeAfter", 96); Number(a, "activeAfterEof", 95);
+            Yes(a, "productionShapedOwnedPrivateHistory"); Yes(a, "all112OriginalMetadataPreserved"); Yes(a, "referencePreimagesPreserved"); No(a, "ownRootSelected"); No(a, "nativeUncertaintyCleared"); Need(Text(a, "originalExit") == "UNKNOWN", "History outcomes were relabeled."); Digest(a, "seedManifestSha256"); Digest(a, "historyShapeSha256");
+        }
+        private static void CheckManagement(JsonElement e, JsonElement review) {
+            Need(Text(e, "format") == "siemens-exact-reviewed-management-apply-receipt-v1" && Text(e, "state") == "APPLIED_EXACT32_RETAINED_UNKNOWN_ALL128_ORIGINALS_PRESERVED" && Digest(e, "packageSha256") == ManagementPackage && Text(e, "sourceCommit") == ManagementCommit && Digest(e, "entrySha256") == ManagementBackend && Digest(e, "wholeClosureSha256") == ManagementClosure, "Reviewed management implementation/result mismatch.");
+            Yes(e, "rootOriginalSignal0Exit0"); Yes(e, "membershipBeforeIdentityAndResume"); Number(e, "activeBefore", 128); Number(e, "committedActive", 96); Number(e, "committedHeadroom", 32); Number(e, "durableMoveIntents", 32); Number(e, "archiveFiles", 66);
+            foreach (string key in new[] { "all128BytesFileIdsOwnerGroupDaclAttributesFourTimesPreserved", "selected32Retained", "unselected96ActiveAndPreimagesUnchanged", "originalClaimExitStillUnknown", "allOldReferenceBytesHashesUnchanged", "onlyNewReferencesAreExact66BatchArtifacts", "normalLauncher12BytesMtimesAndSelectedRuntime51Unchanged" }) Yes(e, key);
+            No(e, "nativeUncertaintyCleared"); var result = e.GetProperty("retainedResult"); Need(Text(result, "originalExit") == "UNKNOWN", "Management history outcome changed."); No(result, "nativeUncertaintyCleared"); Number(result, "count", 32); Number(result, "active", 96);
+            Need(Text(review, "status") == "ACCEPTED_OFFICIAL_MANAGEMENT_EXACT32_PRODUCTION_RETENTION" && Digest(review, "package_sha256") == ManagementPackage && Text(review, "source_commit") == ManagementCommit && Digest(review, "actual_receipt_sha256") == ManagementReceipt && Digest(review, "management_entry_sha256") == ManagementBackend && Digest(review, "management_whole_closure_sha256") == ManagementClosure, "Independent management review differs.");
+            Yes(review, "original_signal0_exit0_emptyJob_beforeclose"); Yes(review, "all128_original_bytes_fileIDs_ACLs_attributes_four_times_fresh_verified"); No(review, "native_uncertainty_cleared"); Number(review, "command_calls", 1); Number(review, "retry_restore_calls", 0); Number(review, "MCP_TIA_native_controller_customer_calls", 0);
         }
         private static void Header(JsonElement r) {
             Keys(r, "format", "candidateZipSha256", "candidateSourceCommit", "baseline", "nativeBaselineReceiptSha256", "baselineBridge", "delta", "proofs", "review", "newNativeSemanticsTested");
@@ -200,7 +327,8 @@ namespace SiemensMCPServer.Mcp
                 installedBaselinePackageSha256 = BaselinePackage, inheritedNativeScope = Text(native, "scope"), newNativeSemanticsTested = false,
                 changedMechanismProofs = Roles, publication = "Requires installer CAS; this validation does not activate a chat or attest new native edits." });
         }
-        private static void CheckSources(Model m) {
+        private static void CheckSources(Model m, bool upgrade = false) {
+            var runtime = upgrade ? ReviewedRuntime() : Runtime;
             Need(m.Candidate.VersionInputs.Count == VersionTemplates.Count, "Unexpected version input inventory.");
             Need(m.Candidate.Sources.ContainsKey("Mcp/NativeMaintenanceAcceptance.cs"), "Validator source input missing.");
             foreach (var item in VersionTemplates) {
@@ -213,12 +341,14 @@ namespace SiemensMCPServer.Mcp
             foreach (var name in m.Baseline.Sources.Keys.Union(m.Candidate.Sources.Keys, StringComparer.Ordinal)) {
                 m.Baseline.Sources.TryGetValue(name, out string old); m.Candidate.Sources.TryGetValue(name, out string current);
                 if (old == current) continue;
-                if (Runtime.TryGetValue(name, out string expected)) { Need(current == expected, "Changed maintenance source is not reviewed: " + name); continue; }
+                if (runtime.TryGetValue(name, out string expected)) { Need(current == expected, "Changed maintenance source is not reviewed: " + name); continue; }
                 if (name == "Mcp/NativeMaintenanceAcceptance.cs" || VersionTemplates.ContainsKey(name)) continue;
-                bool dataOnly = name.StartsWith("Tests/", StringComparison.Ordinal) || name.StartsWith("docs/", StringComparison.Ordinal) || name.StartsWith("scripts/", StringComparison.Ordinal) || name.StartsWith("build/", StringComparison.Ordinal) || name == "README.md" || name == "plugin/plugin.json" || name == "plugin/.codex-plugin/plugin.json";
+                if (upgrade && name == "build/Install-StableNativeMcp.ps1") { Need(current == UpgradeInstaller, "Unreviewed installer substitution."); continue; }
+                bool dataOnly = name.StartsWith("Tests/", StringComparison.Ordinal) || name.StartsWith("docs/", StringComparison.Ordinal) || !upgrade && (name.StartsWith("scripts/", StringComparison.Ordinal) || name.StartsWith("build/", StringComparison.Ordinal)) || name == "README.md" || name == "plugin/plugin.json" || name == "plugin/.codex-plugin/plugin.json";
                 Need(dataOnly && !name.EndsWith("packages.lock.json", StringComparison.Ordinal) && !name.EndsWith("requirements-lock.txt", StringComparison.Ordinal), "Native/worker/build dependency semantic change needs full acceptance: " + name);
             }
-            foreach (var e in Runtime) Need(m.Candidate.Sources.ContainsKey(e.Key) && m.Candidate.Sources[e.Key] == e.Value, "Missing reviewed maintenance implementation.");
+            foreach (var e in runtime) Need(m.Candidate.Sources.ContainsKey(e.Key) && m.Candidate.Sources[e.Key] == e.Value, "Missing reviewed maintenance implementation.");
+            if (upgrade) Need(m.Candidate.Sources.TryGetValue("build/Install-StableNativeMcp.ps1", out string installer) && installer == UpgradeInstaller, "Missing exact upgrade installer.");
         }
         private static void CheckDelta(Model m) {
             var d = m.Delta; Keys(d, "format", "baselineSourceManifestSha256", "candidateSourceManifestSha256", "changes");
