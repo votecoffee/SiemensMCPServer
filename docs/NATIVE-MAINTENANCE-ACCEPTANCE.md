@@ -35,8 +35,9 @@ Only these reviewed runtime deltas from commit
 | `Mcp/NativeIndexTrace.cs` | Absent | `5478ba86ea27e60b535d322575e97377f7f36d44871835acecb25d0f635a4321` | Allowlisted phase/outcome/error/timing data; deferred publication avoids changing the reference preimage during scanning. |
 
 Additional native, worker, dependency, runtime or build-script substitutions are
-rejected. The only installer change recognizes V2 and is separately hash-pinned;
-it still invokes the leased data validator and requires independent review and
+rejected. The two installer entry points are separately hash-pinned: they
+recognize V2 and pass through its independently supplied acceptance-bundle hash.
+They still invoke the leased data validator and require independent review and
 the original selection compare-and-swap. Validator source and version inputs are
 explicit complete-delta inputs. The 128-entry bound, 32-entry reserve, deadlines,
 reference fences, legacy admission and UNKNOWN barriers remain in force.
@@ -60,13 +61,23 @@ V2 retains the four proof roles, with these exact bindings:
 
 The V2 receipt has `format`, `candidateZipSha256`, `candidateSourceCommit`,
 `baseline`, `retainedMaintenance`, `retentionReview`, `delta`, `proofs`, `review`
-and `newNativeSemanticsTested: false`. `retainedMaintenance` references the exact
-retained V1 receipt; `retentionReview` references the independently accepted
-management review. The V2 review binds the candidate ZIP/source commit, baseline
+and `newNativeSemanticsTested: false`. Installation-specific receipt and review
+hashes stay in this private bundle; they are not constants in the public
+validator. `retainedMaintenance` references the exact retained V1 receipt;
+`retentionReview` references the independently accepted management review, whose
+`actual_receipt_sha256` must match the retention proof reference. The V2 review
+binds the candidate ZIP/source commit, baseline
 snapshot, retained acceptance, management review, complete delta and every proof
 package/receipt hash. Pending metadata or review remains a refusal. Source or
 pure-model test success is not a production acceptance receipt or authorization
 to install, attach to TIA or publish a provider configuration.
+
+V2 also requires `-ExpectedAcceptanceSha256 <independently-reviewed-bundle-hash>`
+on the existing install command. The installer and leased validator both check
+that external binding before accepting the bundle. The six-argument V1 validator
+refuses V2; omitting the new binding cannot fall back to the full-native path.
+This permits separately reviewed instance-specific evidence without broadening
+the fixed code/package allowlists or reusing another installation's approvals.
 
 ## Original V1 contract
 

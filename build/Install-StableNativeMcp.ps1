@@ -4,6 +4,7 @@ param(
     [string]$InstallRoot=(Join-Path $env:USERPROFILE 'AppData\Local\SiemensMCPServer\StandaloneNativeMcp'),
     [string]$AcceptanceReceipt='',
     [string]$ExpectedSelectionSha256='',
+    [string]$ExpectedAcceptanceSha256='',
     [switch]$AllowWrites,
     [switch]$PilotOnly,
     [switch]$NoPause
@@ -30,13 +31,15 @@ try {
     $root=[IO.Path]::GetFullPath($InstallRoot).TrimEnd('\');Assert-Ordinary $root
     if($PilotOnly -and (-not $PSBoundParameters.ContainsKey('InstallRoot') -or $root -eq (Join-Path $env:USERPROFILE 'AppData\Local\SiemensMCPServer\StandaloneNativeMcp'))){throw 'A pilot requires a distinct explicit private root'}
     $zipHash=Get-Digest ((Resolve-Path -LiteralPath $Package).Path)
-    $maintenance=$false
+    $maintenance=$false;$maintenanceV2=$false
     if(-not $PilotOnly) {
         if(-not $AcceptanceReceipt){throw 'Exact-package native acceptance receipt is required'}
         $accepted=Get-Content -LiteralPath $AcceptanceReceipt -Raw -Encoding UTF8|ConvertFrom-Json
         if($accepted.format -ceq 'siemens-native-maintenance-acceptance-v1' -or $accepted.format -ceq 'siemens-native-maintenance-acceptance-v2') {
             if(-not $ExpectedSelectionSha256){throw 'Maintenance adoption requires an exact normal selection preimage'}
             $maintenance=$true
+            $maintenanceV2=$accepted.format -ceq 'siemens-native-maintenance-acceptance-v2'
+            if($maintenanceV2 -and ($ExpectedAcceptanceSha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-Digest $AcceptanceReceipt) -cne $ExpectedAcceptanceSha256)){throw 'V2 requires the independently supplied exact acceptance bundle hash'}
         } else {
             if($accepted.format){throw 'Unknown acceptance receipt format'}
             if($accepted.candidateZipSha256 -cne $zipHash -or $accepted.metadataPassed -cne $true -or $accepted.pureWorkersPassed -cne $true -or
@@ -66,8 +69,11 @@ public static class SiemensNativePhysicalPath {
         if($maintenance) {
             # Load only the data validator; never call Main/SDK/worker/TIA APIs.
             $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $source 'server/SiemensMCPServer.Mcp.exe'))
-            $validator=$assembly.GetType('SiemensMCPServer.Mcp.NativeMaintenanceAcceptance',$true).GetMethod('Validate')
-            $acceptanceLease=$validator.Invoke($null,[object[]]@([string](Resolve-Path -LiteralPath $AcceptanceReceipt).Path,[string](Resolve-Path -LiteralPath $Package).Path,[string]$source,[string]$root,[string]$prior,[bool]$AllowWrites))
+            $method=if($maintenanceV2){'ValidateReviewedUpgrade'}else{'Validate'}
+            $validator=$assembly.GetType('SiemensMCPServer.Mcp.NativeMaintenanceAcceptance',$true).GetMethod($method)
+            $validationArguments=[object[]]@([string](Resolve-Path -LiteralPath $AcceptanceReceipt).Path,[string](Resolve-Path -LiteralPath $Package).Path,[string]$source,[string]$root,[string]$prior,[bool]$AllowWrites)
+            if($maintenanceV2){$validationArguments+=([string]$ExpectedAcceptanceSha256)}
+            $acceptanceLease=$validator.Invoke($null,$validationArguments)
             $maintenanceBasis=$acceptanceLease.ReportJson|ConvertFrom-Json
         }
         $runtimeRelative='r/'+$zipHash.Substring(0,16);$runtime=Join-Path $root $runtimeRelative;Assert-Ordinary $runtime

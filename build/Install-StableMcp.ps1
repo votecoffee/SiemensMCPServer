@@ -3,6 +3,7 @@ param(
     [string]$Package,
     [string]$InstallRoot = (Join-Path $env:USERPROFILE 'AppData\Local\SiemensMCPServer\StandaloneMcp'),
     [string]$ExpectedSelectionSha256 = '',
+    [string]$ExpectedAcceptanceSha256 = '',
     [Alias('h')][switch]$Help,
     [switch]$NoPause,
     [switch]$Native,
@@ -12,7 +13,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if($Native) {
-    $nativeArgs=@{Package=$Package;AcceptanceReceipt=$AcceptanceReceipt;ExpectedSelectionSha256=$ExpectedSelectionSha256;AllowWrites=$AllowWrites;PilotOnly=$PilotOnly;NoPause=$NoPause}
+    $nativeArgs=@{Package=$Package;AcceptanceReceipt=$AcceptanceReceipt;ExpectedSelectionSha256=$ExpectedSelectionSha256;ExpectedAcceptanceSha256=$ExpectedAcceptanceSha256;AllowWrites=$AllowWrites;PilotOnly=$PilotOnly;NoPause=$NoPause}
     if($PSBoundParameters.ContainsKey('InstallRoot')){$nativeArgs.InstallRoot=$InstallRoot}
     & (Join-Path $PSScriptRoot 'Install-StableNativeMcp.ps1') @nativeArgs
     exit $LASTEXITCODE

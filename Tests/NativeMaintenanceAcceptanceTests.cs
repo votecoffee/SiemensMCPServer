@@ -108,6 +108,10 @@ public sealed class NativeMaintenanceAcceptanceTests
         m.Delta = J(new { format = "siemens-native-maintenance-delta-v1", baselineSourceManifestSha256 = m.Baseline.SourceHash, candidateSourceManifestSha256 = m.Candidate.SourceHash, changes }); m.DeltaHash = H(m.Delta.GetRawText());
         m.Receipt = Change(m.Receipt, n => n["delta"]!["sha256"] = m.DeltaHash); m.Review = Change(m.Review, n => n["deltaSha256"] = m.DeltaHash);
     }
+    static string FixtureRetainedHash => H("SANITIZED-private-retained-acceptance");
+    static string FixtureManagementReceiptHash => H("SANITIZED-private-management-receipt");
+    static string FixtureManagementReviewHash => H("SANITIZED-private-management-review");
+    static void BindBundle(Gate.Model m) { m.ReceiptHash = H(m.Receipt.GetRawText()); m.ExpectedReceiptHash = m.ReceiptHash; }
     static Gate.Model UpgradeModel()
     {
         // Sanitized VERIFIED-INPUT models, never serialized as real receipts.
@@ -117,11 +121,11 @@ public sealed class NativeMaintenanceAcceptanceTests
             string text = System.Text.RegularExpressions.Regex.Replace(old.Candidate.VersionInputs[name], @"\b\d{1,2}\.\d{1,4}\.\d{1,4}\.\d{1,2}\b|\b\d{1,2}\.\d{1,4}\.\d{1,6}\b", v => v.Value.Count(c => c == '.') == 3 ? "26.1028.1404.21" : "26.1028.140421");
             old.Candidate.VersionInputs[name] = text; old.Candidate.Sources[name] = H(text);
         }
-        old.Candidate.Version = "26.1028.140421"; old.Candidate.Sources["build/Install-StableNativeMcp.ps1"] = H("old-installer");
+        old.Candidate.Version = "26.1028.140421"; old.Candidate.Sources["build/Install-StableNativeMcp.ps1"] = H("old-installer"); old.Candidate.Sources["build/Install-StableMcp.ps1"] = H("old-entry-installer");
         old.Receipt = Change(old.Receipt, n => { n["candidateZipSha256"] = old.Candidate.Hash; n["candidateSourceCommit"] = old.Candidate.Commit; }); old.Review = Change(old.Review, n => n["candidateZipSha256"] = old.Candidate.Hash); RefreshDelta(old);
         var current = Model();
-        var m = new Gate.Model { Candidate = current.Candidate, Baseline = old.Candidate, Retained = old, RetainedHash = Gate.RetainedAcceptance, Selection = H("current-selection"), Snapshot = Gate.InstalledSnapshot, Policy = old.Policy, AllowWrites = true, OverrideAbsent = true, Assets = new Dictionary<string, Tuple<string, string>>(old.Assets) };
-        m.Candidate.BackendHash = H("new-candidate-backend"); foreach (var e in Gate.ReviewedRuntime()) m.Candidate.Sources[e.Key] = e.Value; m.Candidate.Sources["build/Install-StableNativeMcp.ps1"] = Gate.UpgradeInstaller;
+        var m = new Gate.Model { Candidate = current.Candidate, Baseline = old.Candidate, Retained = old, RetainedHash = FixtureRetainedHash, RetentionReviewHash = FixtureManagementReviewHash, Selection = H("current-selection"), Snapshot = Gate.InstalledSnapshot, Policy = old.Policy, AllowWrites = true, OverrideAbsent = true, Assets = new Dictionary<string, Tuple<string, string>>(old.Assets) };
+        m.Candidate.BackendHash = H("new-candidate-backend"); foreach (var e in Gate.ReviewedRuntime()) m.Candidate.Sources[e.Key] = e.Value; m.Candidate.Sources["build/Install-StableNativeMcp.ps1"] = Gate.UpgradeInstaller; m.Candidate.Sources["build/Install-StableMcp.ps1"] = Gate.UpgradeEntryInstaller;
         m.ProofPackages.Add("metadata", m.Candidate); m.Proofs.Add("metadata", Change(current.Proofs["metadata"], n => {
             n["version"] = m.Candidate.Version; n["backendSha256"] = m.Candidate.BackendHash; n["nativeApiCalled"] = false; n["tiaStartedOrAttached"] = false; n["featureWorkerCalls"] = 0; n["wholeCycleLimitSeconds"] = 20; n["cycleSeconds"] = 9.5; n["allOriginalActorsAccounted"] = true;
             n["originalJobAccounting"] = JsonSerializer.SerializeToNode(new { total = 1, active = 0, terminated = 0 }); n["originalActors"] = JsonSerializer.SerializeToNode(new[] { new { membershipVerifiedBeforeIdentity = true, terminalBeforeClose = Terminal } });
@@ -130,11 +134,11 @@ public sealed class NativeMaintenanceAcceptanceTests
         foreach (string role in new[] { "scope", "worker-lifetime" }) { m.ProofPackages.Add(role, old.ProofPackages[role]); m.Proofs.Add(role, old.Proofs[role]); }
         var management = new Gate.Package { Hash = Gate.ManagementPackage, Commit = Gate.ManagementCommit, BackendHash = Gate.ManagementBackend }; foreach (var e in Gate.ReviewedRuntime()) management.Sources.Add(e.Key, e.Value); m.ProofPackages.Add("retention", management);
         m.Proofs.Add("retention", J(new { format = "siemens-exact-reviewed-management-apply-receipt-v1", state = "APPLIED_EXACT32_RETAINED_UNKNOWN_ALL128_ORIGINALS_PRESERVED", packageSha256 = Gate.ManagementPackage, sourceCommit = Gate.ManagementCommit, entrySha256 = Gate.ManagementBackend, wholeClosureSha256 = Gate.ManagementClosure, rootOriginalSignal0Exit0 = true, membershipBeforeIdentityAndResume = true, activeBefore = 128, committedActive = 96, committedHeadroom = 32, durableMoveIntents = 32, archiveFiles = 66, all128BytesFileIdsOwnerGroupDaclAttributesFourTimesPreserved = true, selected32Retained = true, unselected96ActiveAndPreimagesUnchanged = true, originalClaimExitStillUnknown = true, allOldReferenceBytesHashesUnchanged = true, onlyNewReferencesAreExact66BatchArtifacts = true, normalLauncher12BytesMtimesAndSelectedRuntime51Unchanged = true, nativeUncertaintyCleared = false, retainedResult = new { originalExit = "UNKNOWN", nativeUncertaintyCleared = false, count = 32, active = 96 } }));
-        m.RetentionReview = J(new { status = "ACCEPTED_OFFICIAL_MANAGEMENT_EXACT32_PRODUCTION_RETENTION", package_sha256 = Gate.ManagementPackage, source_commit = Gate.ManagementCommit, actual_receipt_sha256 = Gate.ManagementReceipt, management_entry_sha256 = Gate.ManagementBackend, management_whole_closure_sha256 = Gate.ManagementClosure, original_signal0_exit0_emptyJob_beforeclose = true, all128_original_bytes_fileIDs_ACLs_attributes_four_times_fresh_verified = true, native_uncertainty_cleared = false, command_calls = 1, retry_restore_calls = 0, MCP_TIA_native_controller_customer_calls = 0 });
-        string ReceiptHash(string role) => role == "retention" ? Gate.ManagementReceipt : H(role + "-receipt");
+        m.RetentionReview = J(new { status = "ACCEPTED_OFFICIAL_MANAGEMENT_EXACT32_PRODUCTION_RETENTION", package_sha256 = Gate.ManagementPackage, source_commit = Gate.ManagementCommit, actual_receipt_sha256 = FixtureManagementReceiptHash, management_entry_sha256 = Gate.ManagementBackend, management_whole_closure_sha256 = Gate.ManagementClosure, original_signal0_exit0_emptyJob_beforeclose = true, all128_original_bytes_fileIDs_ACLs_attributes_four_times_fresh_verified = true, native_uncertainty_cleared = false, command_calls = 1, retry_restore_calls = 0, MCP_TIA_native_controller_customer_calls = 0 });
+        string ReceiptHash(string role) => role == "retention" ? FixtureManagementReceiptHash : H(role + "-receipt");
         var proofs = Gate.Roles.Select(role => new { role, package = Reference(m.ProofPackages[role].Hash), receipt = Reference(ReceiptHash(role)) });
-        m.Receipt = J(new { format = Gate.UpgradeFormat, candidateZipSha256 = m.Candidate.Hash, candidateSourceCommit = m.Candidate.Commit, baseline = new { package = Reference(m.Baseline.Hash), selectionSha256 = m.Selection, snapshotSha256 = m.Snapshot, policySha256 = m.Policy, allowWrites = true, assets = m.Assets.Select(e => new { name = e.Key, sha256 = e.Value.Item1, lastWriteFileTime = e.Value.Item2 }) }, retainedMaintenance = Reference(Gate.RetainedAcceptance), retentionReview = Reference(Gate.ManagementReview), delta = Reference(H("pending-delta")), proofs, review = Reference(H("review")), newNativeSemanticsTested = false });
-        m.Review = J(new { format = "siemens-native-maintenance-review-v2", approved = true, candidateZipSha256 = m.Candidate.Hash, candidateSourceCommit = m.Candidate.Commit, baselineSnapshotSha256 = m.Snapshot, retainedMaintenanceSha256 = Gate.RetainedAcceptance, retentionReviewSha256 = Gate.ManagementReview, deltaSha256 = H("pending-delta"), proofs = Gate.Roles.Select(role => new { role, packageSha256 = m.ProofPackages[role].Hash, receiptSha256 = ReceiptHash(role) }) }); RefreshDelta(m); return m;
+        m.Receipt = J(new { format = Gate.UpgradeFormat, candidateZipSha256 = m.Candidate.Hash, candidateSourceCommit = m.Candidate.Commit, baseline = new { package = Reference(m.Baseline.Hash), selectionSha256 = m.Selection, snapshotSha256 = m.Snapshot, policySha256 = m.Policy, allowWrites = true, assets = m.Assets.Select(e => new { name = e.Key, sha256 = e.Value.Item1, lastWriteFileTime = e.Value.Item2 }) }, retainedMaintenance = Reference(FixtureRetainedHash), retentionReview = Reference(FixtureManagementReviewHash), delta = Reference(H("pending-delta")), proofs, review = Reference(H("review")), newNativeSemanticsTested = false });
+        m.Review = J(new { format = "siemens-native-maintenance-review-v2", approved = true, candidateZipSha256 = m.Candidate.Hash, candidateSourceCommit = m.Candidate.Commit, baselineSnapshotSha256 = m.Snapshot, retainedMaintenanceSha256 = FixtureRetainedHash, retentionReviewSha256 = FixtureManagementReviewHash, deltaSha256 = H("pending-delta"), proofs = Gate.Roles.Select(role => new { role, packageSha256 = m.ProofPackages[role].Hash, receiptSha256 = ReceiptHash(role) }) }); RefreshDelta(m); BindBundle(m); return m;
     }
     [Fact] public void ExactReviewedUpgradeRetainsEveryHistoricalRoleAndNativeScope()
     {
@@ -148,6 +152,8 @@ public sealed class NativeMaintenanceAcceptanceTests
     [InlineData("scope-substitution")][InlineData("management-receipt")][InlineData("management-review")]
     [InlineData("empty-index")][InlineData("partial-preservation")][InlineData("unknown")][InlineData("job")]
     [InlineData("deadline")][InlineData("actor")][InlineData("launcher-time")][InlineData("missing-role")]
+    [InlineData("bundle-release")][InlineData("retained-review-pin")][InlineData("management-review-hash")]
+    [InlineData("management-cross-binding")][InlineData("entry-installer")]
     public void UpgradeRejectsAdditionalSemanticsAndUnprovenOrSubstitutedEvidence(string mutation)
     {
         var m = UpgradeModel();
@@ -160,8 +166,12 @@ public sealed class NativeMaintenanceAcceptanceTests
             case "windows": m.Candidate.Sources["Mcp/NativeIndexWindows.cs"] = H("unreviewed handles"); break;
             case "trace": m.Candidate.Sources.Remove("Mcp/NativeIndexTrace.cs"); break;
             case "installer": m.Candidate.Sources["build/Install-StableNativeMcp.ps1"] = H("bypass"); break;
+            case "entry-installer": m.Candidate.Sources["build/Install-StableMcp.ps1"] = H("bypass entry"); break;
             case "baseline-source": m.Baseline.Sources["Mcp/NativeIndexWindows.cs"] = H("wrong old hash"); break;
             case "retained": m.RetainedHash = H("other acceptance"); break;
+            case "retained-review-pin": m.Review = Change(m.Review, n => n["retainedMaintenanceSha256"] = H("substituted retained receipt")); break;
+            case "management-review-hash": m.RetentionReviewHash = H("substituted management review"); break;
+            case "management-cross-binding": m.RetentionReview = Change(m.RetentionReview, n => n["actual_receipt_sha256"] = H("substituted actual management receipt")); break;
             case "retained-scope": m.Retained!.Proofs.Remove("scope"); break;
             case "metadata-package": m.ProofPackages["metadata"] = m.Retained!.ProofPackages["metadata"]; break;
             case "old-fixture": m.ProofPackages["retention"] = m.Retained!.ProofPackages["retention"]; m.Proofs["retention"] = m.Retained.Proofs["retention"]; break;
@@ -177,7 +187,15 @@ public sealed class NativeMaintenanceAcceptanceTests
             case "launcher-time": m.Assets["fixture0.dll"] = Tuple.Create(m.Assets["fixture0.dll"].Item1, "changed"); break;
             case "missing-role": m.Proofs.Remove("worker-lifetime"); break;
         }
-        RefreshDelta(m); Assert.ThrowsAny<Exception>(() => Gate.CheckUpgrade(m));
+        RefreshDelta(m); BindBundle(m); if (mutation == "bundle-release") m.ExpectedReceiptHash = H("unapproved replacement bundle"); Assert.ThrowsAny<Exception>(() => Gate.CheckUpgrade(m));
+    }
+    [Fact] public void DistinctPrivateInstanceBindingsAreValidWithoutMachineReceiptConstants()
+    {
+        var m = UpgradeModel(); m.RetainedHash = H("other-instance-retained"); m.RetentionReviewHash = H("other-instance-management-review"); string receipt = H("other-instance-actual-management-receipt");
+        m.Receipt = Change(m.Receipt, n => { n["retainedMaintenance"]!["sha256"] = m.RetainedHash; n["retentionReview"]!["sha256"] = m.RetentionReviewHash; n["proofs"]![3]!["receipt"]!["sha256"] = receipt; });
+        m.RetentionReview = Change(m.RetentionReview, n => n["actual_receipt_sha256"] = receipt);
+        m.Review = Change(m.Review, n => { n["retainedMaintenanceSha256"] = m.RetainedHash; n["retentionReviewSha256"] = m.RetentionReviewHash; n["proofs"]![3]!["receiptSha256"] = receipt; }); BindBundle(m);
+        var result = Gate.Json(Encoding.UTF8.GetBytes(Gate.CheckUpgrade(m))); Assert.Equal(m.RetainedHash, result.GetProperty("retainedMaintenanceSha256").GetString()); Assert.Equal(m.ReceiptHash, result.GetProperty("acceptanceBundleSha256").GetString());
     }
     [Fact]
     public void EvidenceLeasePinsBytesAndPreservesIdentitySecurityAndAllFourTimes()
