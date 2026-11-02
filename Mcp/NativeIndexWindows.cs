@@ -100,11 +100,13 @@ namespace SiemensMCPServer.Mcp
         internal sealed class FileLease : IDisposable
         {
             private readonly FileStream stream;
-            internal FileLease(string path, bool denyWrites = false) {
-                Ordinary(path);
+            internal FileLease(string path, bool denyWrites = false, DirectoryScope? directories = null) {
+                if (directories == null) Ordinary(path); else directories.Parent(path);
                 // WRITE_ATTRIBUTES permits the documented all-ones access-time suppression.
-                var h = CreateFile(path, 0x80020100, denyWrites ? 5u : 7u, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+                // Open the leaf itself: a replacement reparse point must not be followed.
+                var h = CreateFile(path, 0x80020100, denyWrites ? 5u : 7u, IntPtr.Zero, 3, 0x200080, IntPtr.Zero);
                 if (h.IsInvalid) { h.Dispose(); throw new Win32Exception(); }
+                try { directories?.Opened(path, h); } catch { h.Dispose(); throw; }
                 long suppress = -1;
                 if (!SetFileTime(h, IntPtr.Zero, ref suppress, IntPtr.Zero)) { h.Dispose(); throw new Win32Exception(); }
                 stream = new FileStream(h, FileAccess.Read);
@@ -136,6 +138,61 @@ namespace SiemensMCPServer.Mcp
                 string path = value.ToString(); return path.StartsWith("\\\\?\\", StringComparison.Ordinal) ? path.Substring(4) : path;
             }
             public void Dispose() => stream.Dispose();
+        }
+        // A scan retains each original ancestor with no delete sharing. Recheck
+        // those exact handles on every traversal and after opening each file;
+        // directory writes remain shared so child atomic publication still works.
+        // File contents retain their independent hashes, bounds and security checks.
+        internal sealed class DirectoryScope : IDisposable
+        {
+            private readonly string root;
+            private readonly System.Collections.Generic.Dictionary<string, SafeFileHandle> held = new System.Collections.Generic.Dictionary<string, SafeFileHandle>(StringComparer.OrdinalIgnoreCase);
+            private readonly System.Collections.Generic.List<SafeFileHandle> order = new System.Collections.Generic.List<SafeFileHandle>();
+            internal DirectoryScope(string root) {
+                this.root = Path.GetFullPath(root).TrimEnd('\\', '/');
+                try { Pin(this.root); } catch { Dispose(); throw; }
+            }
+            private string Contained(string path) {
+                string full = Path.GetFullPath(path).TrimEnd('\\', '/');
+                if (!full.Equals(root, StringComparison.OrdinalIgnoreCase) && !full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new IOException("Index path escapes retained directory scope.");
+                return full;
+            }
+            private void Pin(string path) {
+                // Preserve drive roots, whose trailing separator is significant.
+                string full = Path.GetFullPath(path);
+                string? parent = Path.GetDirectoryName(full);
+                if (parent != null) Pin(parent);
+                if (held.TryGetValue(full, out var original)) { Inspect(original); return; }
+                // A data-read handle participates in Windows sharing checks;
+                // READ_ATTRIBUTES alone did not prevent directory rename in the
+                // disposable control. Share writes for child atomic replacement.
+                var handle = CreateFile(full, 0x80000000, 3, IntPtr.Zero, 3, 0x2200000, IntPtr.Zero);
+                try {
+                    if (handle.IsInvalid) throw new Win32Exception();
+                    Inspect(handle);
+                    held.Add(full, handle); order.Add(handle);
+                } catch { handle.Dispose(); throw; }
+            }
+            private static void Inspect(SafeFileHandle handle) {
+                if (!GetFileInformationByHandle(handle, out var info)) throw new Win32Exception();
+                if ((info.Attributes & 0x410) != 0x10) throw new IOException("Linked or non-directory index ancestor refused.");
+            }
+            internal void Opened(string path, SafeFileHandle handle) {
+                Parent(path); // catches conversion between parent check and open
+                var name = new StringBuilder(32768); uint size = GetFinalPathNameByHandle(handle, name, (uint)name.Capacity, 0);
+                if (size == 0 || size >= name.Capacity) throw new Win32Exception();
+                string physical = name.ToString(); if (physical.StartsWith("\\\\?\\", StringComparison.Ordinal)) physical = physical.Substring(4);
+                if (!string.Equals(physical, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)) throw new IOException("Index file no longer belongs to its retained physical ancestors.");
+            }
+            internal void Directory(string path) => Pin(Contained(path));
+            internal void Parent(string path) => Pin(Path.GetDirectoryName(Contained(path)) ?? throw new IOException("Index file has no parent."));
+            internal FileAttributes Attributes(string path) {
+                string full = Contained(path); Parent(full);
+                FileAttributes attributes = File.GetAttributes(full);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked index path refused.");
+                return attributes;
+            }
+            public void Dispose() { for (int i = order.Count - 1; i >= 0; i--) order[i].Dispose(); order.Clear(); held.Clear(); }
         }
     }
 }

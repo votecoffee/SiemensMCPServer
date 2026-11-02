@@ -4,7 +4,8 @@ The mutable backend records lifecycle stages under the app-owned
 `state/launcher-stages/` directory when launched through the stable native entry.
 Each file is bound to the executable PID and creation time. It contains backend
 entry, installed metadata lifetime/parent identity, stop request, host stopping,
-work-admission request, main-return intent and forced-drain-exit intent. It does
+work-admission request, main-return intent, forced-drain-exit intent and maintenance
+attempt diagnostics. It does
 not record tool arguments, project contents or an observed terminal code.
 
 The sink is asynchronous in the same process, bounded to64 events and32KiB per
@@ -31,13 +32,42 @@ promote its Job, clear a native barrier, or move its own live claim before exit.
 New roots publish an exact PID/creation/image participant record. Before work can
 dispatch, the root advances a durable reference epoch and holds a shared file
 lease through native/local work, worker lifetime and detach drainage. Maintenance
-requires the exclusive lease. Its reference scan runs on a coalesced background
-lane after host startup, with at most one request per minute; doctor can request
-that same lane without waiting for it. A scan is bounded to10 seconds,4096 text
+requires the exclusive lease. After metadata/reference/resource initialization,
+the backend requests its coalesced background scan before SDK readiness. It does
+not wait for the scan. Requests are limited to one per minute per backend; doctor
+can request that same lane without waiting for it. A scan is bounded to10 seconds,4096 text
 files and32MiB total. The commit revalidates the epoch, all active IDs, owners and
 claim preimages under the exclusive fence, both exact launcher mutex spellings
 and existing resource-ledger byte zero. Preflight refuses after500ms, and moves
 stop after one second. There is no automatic retry of a partial batch.
+
+Each scan retains original directory handles with data-read access and read/write
+sharing, without delete sharing. It checks those handles for reparse conversion
+on every traversal and checks the physical leaf path after opening it. Directory
+child append and atomic replacement remain available. Each file still receives
+its own bounded read, SHA-256, file identity and security snapshot; claim access
+times remain suppressed. Original claim bytes, ACLs and all four timestamps remain
+part of the existing commit comparison. Directory pinning is scoped to one scan,
+not a persistent path cache. The same ten-second deadline is checked while
+enumerating reference entries as well as while reading them.
+
+Maintenance diagnostics contain only an allowlisted mode, phase, outcome, error
+category, HRESULT and phase durations. One finite record is buffered until the
+attempt ends, so it cannot change the reference inventory between prepare and
+apply. Automatic attempts use the existing bounded lifecycle sink. A CLI attempt
+writes one event, at most4096 bytes, beside its external review plan under an
+action/PID/creation-bound name, with a250ms best-effort flush. It does not write
+that diagnostic into the managed root. No exception message, caller argument or
+native payload is retained. In-memory status distinguishes queued and running
+attempts; an abrupt stop can still leave no final diagnostic. These records never
+attest original process exit or native outcomes.
+
+Earlier scheduling does not bypass the immutable launcher: at128 active claims,
+the launcher refuses before entering the backend. Use the existing independent
+reviewed maintenance entry for that case. Clients that pin version, package and
+selection identities must be updated coherently before activating another runtime.
+Older retention readers can conservatively refuse unfamiliar lifecycle schemas;
+retain that evidence and review the selected reader rather than deleting it.
 
 The audited host from source `a78b8e3` retains a `NativeDirect-v1` mutex
 through its entire lifetime. Source `163dee0` (version `26.1026.092143`) uses the

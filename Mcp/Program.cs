@@ -55,6 +55,11 @@ namespace SiemensMCPServer.Mcp
                 NativeReferenceFence.Configure(initial.MaxMetadataFrontends);
                 NativeWorkAdmission.Configure(initial.MaxMcpFrontends, initial.MaxProcessTreeSize, initial.MaxOwnedJobMemoryMiB, metadataMemory, testNamespace == null ? null : testNamespace + "work-");
                 ResourceOwnership.Initialize(initial.MaxOwnedResources);
+                // Request retention once the metadata/reference fences exist,
+                // before SDK readiness. This never waits for a scan. A completely
+                // full index still refuses in the unchanged launcher, before Main.
+                var maintenanceFence = NativeReferenceFence.Current;
+                if (maintenanceFence != null) NativeIndexMaintenance.Schedule(maintenanceFence, initial.MaxMetadataFrontends);
                 if (!explicitArtifactRoot && initial.McpArtifactRoot.Length != 0) root = initial.McpArtifactRoot;
                 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
                 builder.Logging.ClearProviders();
@@ -81,7 +86,6 @@ namespace SiemensMCPServer.Mcp
                 using (var host = builder.Build()) {
                     var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
                     lifetime.ApplicationStopping.Register(() => { NativeLifecycleDiagnostics.Record("host-stopping"); runtimeInstance?.BeginStop(); NativeHostLifetime.BeginDrain("host-or-stdio-completion"); });
-                    lifetime.ApplicationStarted.Register(() => { var fence = NativeReferenceFence.Current; if (fence != null) NativeIndexMaintenance.Schedule(fence, initial.MaxMetadataFrontends); });
                     NativeHostLifetime.BindStop(lifetime.StopApplication);
                     await host.RunAsync().ConfigureAwait(false);
                 }
