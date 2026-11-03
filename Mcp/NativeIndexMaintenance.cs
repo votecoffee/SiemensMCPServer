@@ -279,8 +279,37 @@ namespace SiemensMCPServer.Mcp
             // also resolves/pins scope and sources before a restore's short commit.
             var exclusionClock = Stopwatch.StartNew();
             var fresh = Scan(fence, plan.Reserve, fence.Epoch(), covered, trace);
-            if (fresh.Epoch != plan.Epoch || fresh.Blockers.Length != 0 || !fresh.ProtectedLegacyIds.SequenceEqual(plan.ProtectedLegacyIds)
-                || !restore && (fresh.ReferenceInventorySha256 != plan.ReferenceInventorySha256 || !fresh.Selected.Select(e => e.Claim.Generation).SequenceEqual(plan.Selected.Select(e => e.Claim.Generation)))) throw new IOException("Reference snapshot changed; prepare a new reviewed plan.");
+            string? stalePhase = fresh.Epoch != plan.Epoch ? "epoch"
+                : fresh.Blockers.Length != 0 || !fresh.ProtectedLegacyIds.SequenceEqual(plan.ProtectedLegacyIds) ? "writer-eligibility"
+                : !restore && fresh.ReferenceInventorySha256 != plan.ReferenceInventorySha256 ? "references"
+                : !restore && !fresh.Selected.Select(e => e.Claim.Generation).SequenceEqual(plan.Selected.Select(e => e.Claim.Generation)) ? "claims" : null;
+            if (stalePhase != null) { trace?.Phase(stalePhase); throw new IOException("Reference snapshot changed; prepare a new reviewed plan."); }
+            return CommitPrepared(fence, plan, fresh, restore, covered, exclusionClock, trace);
+        }
+        // Automatic selection has no externally reviewed snapshot to preserve.
+        // Hash/select once INSIDE the same retained writer exclusions used by the
+        // final CAS. Manual Apply/Restore above still take an independent full scan.
+        internal static string Automatic(NativeReferenceFence fence, int reserve, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null) {
+            using var codeScope = legacyCoverage == null ? new NativeLegacyCoverage(fence.Root) : null;
+            Func<IndexClaim, bool> covered = legacyCoverage ?? codeScope!.Covers;
+            trace?.Phase("epoch");
+            var reference = fence.Exclusive();
+            var exclusionClock = Stopwatch.StartNew();
+            try {
+                using (reference)
+                using (var legacy = new NativeLegacyAdmissionFence(legacyNames ?? NativeLegacyAdmissionFence.Names())) {
+                    var plan = Scan(fence, reserve, fence.Epoch(), covered, trace);
+                    if (plan.Blockers.Length != 0) return "retained-blocked:" + plan.Blockers[0];
+                    if (plan.Selected.Length == 0) return "headroom-satisfied";
+                    trace?.Phase("validate"); ValidatePlan(fence, plan);
+                    CommitPrepared(fence, plan, plan, false, covered, exclusionClock, trace);
+                    return "headroom-restored-unknown-outcomes-retained";
+                }
+            } finally { trace?.ExecutionExclusion(exclusionClock.ElapsedMilliseconds); }
+        }
+        // Both entry points retain reference + all sixteen legacy exclusions.
+        // No caller-controlled bypass, plan refresh, retry or move-intent replay.
+        private static object CommitPrepared(NativeReferenceFence fence, IndexPlan plan, IndexPlan fresh, bool restore, Func<IndexClaim, bool> covered, Stopwatch exclusionClock, NativeIndexTrace? trace) {
             // Original claim ownership is immutable. Recheck every potential
             // writer under BOTH retained writer fences, within the same 10s scan
             // phase. An excluded original cannot dispatch or regain its birth
@@ -351,10 +380,10 @@ namespace SiemensMCPServer.Mcp
                     try {
                         trace.Phase("headroom");
                         if (Needed(Ids(fence.Root).Length, reserve) == 0) { outcome = "headroom-satisfied"; Volatile.Write(ref last, outcome); return; }
-                        var p = Prepare(fence, reserve, trace: trace);
-                        if (p.Blockers.Length != 0) { outcome = "blocked"; Volatile.Write(ref last, "retained-blocked:" + p.Blockers[0]); }
-                        else if (p.Selected.Length == 0) { outcome = "headroom-satisfied"; Volatile.Write(ref last, outcome); }
-                        else { Apply(fence, p, trace: trace); outcome = "applied"; Volatile.Write(ref last, "headroom-restored-unknown-outcomes-retained"); }
+                        string result = Automatic(fence, reserve, trace: trace);
+                        outcome = result.StartsWith("retained-blocked:", StringComparison.Ordinal) ? "blocked"
+                            : result == "headroom-satisfied" ? result : "applied";
+                        Volatile.Write(ref last, result);
                     } finally { mutex.ReleaseMutex(); }
                 } catch (Exception ex) { failure = ex; Volatile.Write(ref last, "retained-refused:" + ex.GetType().Name); }
                 finally { try { trace.Finish(outcome, failure); } finally { Interlocked.Exchange(ref scheduled, 0); } }

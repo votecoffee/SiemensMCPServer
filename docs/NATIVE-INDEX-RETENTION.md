@@ -41,6 +41,26 @@ claim preimages under the exclusive fence, both exact launcher mutex spellings
 and existing resource-ledger byte zero. Preflight refuses after500ms, and moves
 stop after one second. There is no automatic retry of a partial batch.
 
+Automatic retention acquires the reference exclusion and all sixteen legacy
+admission leases before its one complete preparation. It hashes every reference,
+including typed lifecycle files, selects only proven-dead unreferenced claims,
+and keeps those same exclusions through the owner audit and final short CAS.
+There is no earlier unfenced plan whose complete fingerprint can be invalidated
+by a peer's harmless lifecycle append. New metadata claims remain independently
+visible: an unregistered owner blocks the scan, or an arriving claim invalidates
+the final exact index comparison. Registration and execution still require the
+reference writer lease. Busy exclusions refuse without dispatch or reprepare;
+the next eligible request may try again under the existing one-minute cooldown.
+An incomplete batch remains a barrier. No wakeup loop or move-intent retry is added.
+
+Manual externally reviewed apply and restore retain their separate full rescan
+and epoch/writer checks. Apply still compares the complete reference fingerprint
+and selected identities with the reviewed plan; automatic mode cannot skip that
+manual validation. All paths share the unchanged short commit, preimage checks
+and durable move intents. The automatic scan and owner audit share the existing
+ten-second exclusion deadline; a blocking OS call can delay observation of it,
+and a late observation refuses before entering the commit.
+
 Each scan retains original directory handles with data-read access and read/write
 sharing, without delete sharing. It checks those handles for reparse conversion
 on every traversal and checks the physical leaf path after opening it. Directory
@@ -54,7 +74,14 @@ enumerating reference entries as well as while reading them.
 Maintenance diagnostics contain only an allowlisted mode, phase, outcome, error
 category, HRESULT and phase durations. One finite record is buffered until the
 attempt ends, so it cannot change the reference inventory between prepare and
-apply. Automatic attempts use the existing bounded lifecycle sink. A CLI attempt
+apply. The `execution-exclusion` duration within `phases` measures the automatic
+reference exclusion from acquisition through release, including legacy refusal.
+It overlaps the sequential phase durations and must not be added to their sum.
+This adds an allowlisted duration name, retaining the same seven-field schema;
+older readers may conservatively refuse unfamiliar diagnostics. Refused manual
+comparisons identify epoch, writer eligibility, reference hash or selected claims
+with existing phase names. Automatic attempts use the existing bounded lifecycle
+sink. A CLI attempt
 writes one event, at most4096 bytes, beside its external review plan under an
 action/PID/creation-bound name, with a250ms best-effort flush. It does not write
 that diagnostic into the managed root. No exception message, caller argument or
@@ -84,10 +111,12 @@ existing owner is stopped or displaced. Current native work therefore wins over
 maintenance. While exclusion is held, new native work can be refused before
 dispatch; metadata discovery remains independent of these leases.
 
-Old writers do not update the new epoch. Maintenance consequently rescans all
-references with both writer fences retained, before entering the short launcher
-mutex/resource-byte-zero section. The ten-second scan bound also bounds this
-exclusion phase; it is not part of initialization or a readiness wait. The
+Old writers do not update the new epoch. Automatic preparation therefore scans
+all references with both writer fences retained. A manual reviewed-plan apply or
+restore takes its independent rescan under those same exclusions before entering
+the short launcher mutex/resource-byte-zero section. The ten-second scan bound
+also bounds the scan/audit exclusion phase; it is not part of initialization or a
+readiness wait. The
 full immutable-owner audit stays in that same fenced ten-second phase. It does
 not consume the short launcher-lock preflight budget. The short ledger commit
 then checks the epoch, exact active IDs, resource barriers, source leases and

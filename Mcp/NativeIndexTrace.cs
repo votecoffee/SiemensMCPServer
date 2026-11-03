@@ -12,7 +12,7 @@ namespace SiemensMCPServer.Mcp
     // A single bounded, allowlisted record is published after the attempt ends.
     internal sealed class NativeIndexTrace
     {
-        private static readonly string[] Phases = { "queued", "register", "coalesce", "headroom", "epoch", "claims", "retained-batches", "writer-eligibility", "resources", "enumerate", "references", "finalize", "validate", "owner-audit", "commit", "moves", "write-plan" };
+        private static readonly string[] Phases = { "queued", "register", "coalesce", "headroom", "epoch", "claims", "retained-batches", "writer-eligibility", "resources", "enumerate", "references", "finalize", "validate", "owner-audit", "commit", "moves", "write-plan", "execution-exclusion" };
         private static readonly string[] Modes = { "automatic", "prepare", "apply", "restore" };
         private static readonly string[] Outcomes = { "headroom-satisfied", "coalesced", "blocked", "prepared", "applied", "restored", "refused" };
         private static readonly string[] Errors = { "none", "scan-deadline", "commit-deadline", "stale-snapshot", "reference-busy", "legacy-busy", "io", "access", "invalid-data", "json", "win32", "other" };
@@ -32,6 +32,13 @@ namespace SiemensMCPServer.Mcp
             long now = clock.ElapsedMilliseconds;
             timings[phase] = (timings.TryGetValue(phase, out long previous) ? previous : 0) + now - started;
             phase = value; started = now;
+        }
+        // A total overlapping interval, not another sequential phase. Measured
+        // from acquisition through release of the execution-reference exclusion,
+        // including a busy legacy refusal; no paths or native payload are retained.
+        internal void ExecutionExclusion(long milliseconds) {
+            if (finished || milliseconds < 0 || milliseconds > clock.ElapsedMilliseconds) throw new ArgumentOutOfRangeException(nameof(milliseconds));
+            timings["execution-exclusion"] = milliseconds;
         }
         private static string Error(Exception? error) {
             if (error == null) return "none";
