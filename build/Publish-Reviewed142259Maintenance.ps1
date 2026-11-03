@@ -13,6 +13,7 @@ param(
     [switch]$Publish
 )
 $ErrorActionPreference='Stop'
+if($PSVersionTable.PSEdition -ne 'Desktop'){throw 'Use Windows PowerShell: powershell.exe -NoProfile -File. This operator validator targets .NET Framework4.8; PowerShell Core may preload incompatible JSON assemblies.'}
 if($Publish) {
     $installArguments=@{};foreach($key in $PSBoundParameters.Keys){if($key -ne 'Publish'){$installArguments[$key]=$PSBoundParameters[$key]}}
     & (Join-Path $PSScriptRoot 'Install-StableNativeMcp.ps1') @installArguments -NoPause

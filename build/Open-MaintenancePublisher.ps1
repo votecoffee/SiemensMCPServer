@@ -1,5 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$Manifest,[Parameter(Mandatory=$true)][string]$ExpectedSha256)
 $ErrorActionPreference='Stop'
+if($PSVersionTable.PSEdition -ne 'Desktop'){throw 'Use Windows PowerShell: powershell.exe -NoProfile -File. This operator validator targets .NET Framework4.8; PowerShell Core may preload incompatible JSON assemblies.'}
 $held=[Collections.Generic.List[IDisposable]]::new()
 if(-not ('SiemensPublisherDirectoryLease' -as [type])) { Add-Type -TypeDefinition @'
 using System;using System.IO;using System.Text;using System.Collections.Generic;using System.ComponentModel;using System.Runtime.InteropServices;using Microsoft.Win32.SafeHandles;

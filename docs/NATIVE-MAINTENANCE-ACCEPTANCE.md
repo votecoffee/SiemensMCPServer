@@ -100,6 +100,10 @@ startup limit is twenty seconds; the background cooldown does not extend startup
 readiness. This adds no native engineering scope and does not replace historical
 native or worker evidence.
 
+Run the operator entry in Windows PowerShell5.1 (`powershell.exe -NoProfile -File`),
+which uses the same .NET Framework4.8 runtime as the validator. PowerShell Core
+can preload a conflicting JSON assembly and is rejected before validation.
+
 Build a separately reviewed operator bundle using
 `build/Build-MaintenancePublisher.ps1 -OutputDirectory C:\packages\publisher142259`.
 Invoke its `Publish-Reviewed142259Maintenance.ps1` entry with explicit `-Package`,
