@@ -140,6 +140,7 @@ public class NativeIndexAutomaticTests
         using (f.Fence.Writer()) { var error = Assert.Throws<IOException>(() => f.Run(trace: trace)); trace.Finish("refused", error); }
         Assert.True(clock.ElapsedMilliseconds < 1000); f.NoMoves();
         using var detail = JsonDocument.Parse(JsonSerializer.Serialize(evidence)); Assert.True(NativeIndexTrace.Valid(detail.RootElement)); Assert.Equal("refused", detail.RootElement.GetProperty("outcome").GetString());
+        Console.WriteLine(JsonSerializer.Serialize(new { f.Root, kind = "current-writer-busy", elapsedMilliseconds = clock.ElapsedMilliseconds, outcome = "refused", diagnostic = detail.RootElement }));
     }
 
     [Fact]
@@ -157,6 +158,7 @@ public class NativeIndexAutomaticTests
         Assert.Equal(16, NativeLegacyAdmissionTests.Contender(f.Names));
         using var detail = JsonDocument.Parse(JsonSerializer.Serialize(evidence)); Assert.True(NativeIndexTrace.Valid(detail.RootElement)); Assert.Equal("legacy-busy", detail.RootElement.GetProperty("error").GetString());
         Assert.True(detail.RootElement.GetProperty("phases").TryGetProperty("execution-exclusion", out _));
+        Console.WriteLine(JsonSerializer.Serialize(new { f.Root, kind = "legacy-writer-busy", outcome = "refused", diagnostic = detail.RootElement }));
     }
 
     [Fact]
@@ -166,6 +168,48 @@ public class NativeIndexAutomaticTests
         string batch = Path.Combine(f.Root, "state", "retained-inactive", plan.Batch); Directory.CreateDirectory(batch); NativeIndexMaintenance.WriteNew(Path.Combine(batch, "plan.json"), plan);
         string intent = Path.Combine(batch, plan.Selected[0].Claim.Generation + ".move-intent.json"); byte[] raw = Encoding.UTF8.GetBytes("{\"originalExit\":\"UNKNOWN\"}"); File.WriteAllBytes(intent, raw);
         Assert.Equal("retained-blocked:incomplete-retention-batch:" + plan.Batch, f.Run()); Assert.Single(f.Batches()); Assert.Equal(raw, File.ReadAllBytes(intent)); Assert.Equal(98, Directory.GetFiles(Path.Combine(f.Root, "state", "active"), "*.json").Length);
+        Assert.False(NativeIndexMaintenance.ScheduledAttempt(f.Fence, 32, CancellationToken.None, f.Names, _ => true));
+    }
+
+    [Fact]
+    public async Task OneExistingMetadataRootRecoversAfterAnArrivalWithoutAnotherLaunchOrRequest()
+    {
+        var f = new Fixture(); int attempts = 0, checks = 0, delays = 0;
+        var peer = new NativeReferenceFence(f.Root);
+        typeof(NativeReferenceFence).GetField("owner", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(peer, IndexOwner.Current());
+        typeof(NativeReferenceFence).GetField("reserve", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(peer, 32);
+        var receipts = new System.Collections.Generic.List<JsonElement>();
+        var lane = new NativeIndexWakeup(_ => {
+            delays++; Assert.Empty(f.Batches()); Assert.Equal(99, Directory.GetFiles(Path.Combine(f.Root, "state", "active")).Length);
+            // The burst is quiescent; this already-running peer registers only
+            // after the first scan releases its exclusion. No client body retry.
+            using var writer = peer.Writer(); return Task.CompletedTask;
+        });
+        Assert.True(lane.Request(() => {
+            attempts++;
+            var trace = new NativeIndexTrace("automatic", value => { using var doc = JsonDocument.Parse(JsonSerializer.Serialize(value)); receipts.Add(doc.RootElement.Clone()); });
+            return NativeIndexMaintenance.ScheduledAttempt(f.Fence, 32, CancellationToken.None, f.Names, _ => {
+                if (++checks == 2) f.Add(99, IndexOwner.Current());
+                return true;
+            }, trace);
+        }, CancellationToken.None, () => { }));
+        await lane.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(2, attempts); Assert.Equal(1, delays); Assert.Equal(2, receipts.Count);
+        Assert.Equal("refused", receipts[0].GetProperty("outcome").GetString()); Assert.Equal("stale-snapshot", receipts[0].GetProperty("error").GetString());
+        Assert.Equal("applied", receipts[1].GetProperty("outcome").GetString());
+        Assert.All(receipts, r => { Assert.True(NativeIndexTrace.Valid(r)); Assert.True(r.GetProperty("phases").TryGetProperty("execution-exclusion", out _)); });
+        Assert.Single(f.Batches()); Assert.Equal(96, Directory.GetFiles(Path.Combine(f.Root, "state", "active")).Length);
+        Console.WriteLine(JsonSerializer.Serialize(new { f.Root, attempts, delays, actualProductionDelaySeconds = 60, firstOutcome = "refused-before-intent", secondOutcome = "applied-fresh-plan-after-quiescence", receipts }));
+    }
+
+    [Fact]
+    public void HostStopDuringTheAuditRefusesBeforeIntentAndCannotScheduleAnotherAttempt()
+    {
+        var f = new Fixture(); using var stopping = new CancellationTokenSource(); int checks = 0;
+        object? evidence = null; var trace = new NativeIndexTrace("automatic", value => evidence = value);
+        Assert.False(NativeIndexMaintenance.ScheduledAttempt(f.Fence, 32, stopping.Token, f.Names, _ => { if (++checks == 2) stopping.Cancel(); return true; }, trace));
+        f.NoMoves(); using var detail = JsonDocument.Parse(JsonSerializer.Serialize(evidence)); Assert.Equal("refused", detail.RootElement.GetProperty("outcome").GetString());
+        Assert.Equal(16, NativeLegacyAdmissionTests.Contender(f.Names)); using var released = f.Fence.Writer();
     }
 
     [Fact]

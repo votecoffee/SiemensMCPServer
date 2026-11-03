@@ -59,7 +59,7 @@ namespace SiemensMCPServer.Mcp
                 // before SDK readiness. This never waits for a scan. A completely
                 // full index still refuses in the unchanged launcher, before Main.
                 var maintenanceFence = NativeReferenceFence.Current;
-                if (maintenanceFence != null) NativeIndexMaintenance.Schedule(maintenanceFence, initial.MaxMetadataFrontends);
+                if (maintenanceFence != null) NativeIndexMaintenance.Schedule(maintenanceFence, initial.MaxMetadataFrontends, NativeHostLifetime.Stopping);
                 if (!explicitArtifactRoot && initial.McpArtifactRoot.Length != 0) root = initial.McpArtifactRoot;
                 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
                 builder.Logging.ClearProviders();

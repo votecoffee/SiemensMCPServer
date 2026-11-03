@@ -10,6 +10,8 @@ namespace SiemensMCPServer.Mcp
     // Job and durable worker/attached-TIA claims; never adopt/kill its parent.
     internal static class NativeHostLifetime
     {
+        private static readonly CancellationTokenSource maintenanceStopping = new CancellationTokenSource();
+        internal static CancellationToken Stopping => maintenanceStopping.Token;
         private static IntPtr parent;
         private static Mutex? slot;
         private static Action? stop;
@@ -100,6 +102,7 @@ namespace SiemensMCPServer.Mcp
         public static void InputEnded() => RequestStop(0, "input-pipe-eof");
         public static void BeginDrain(string reason)
         {
+            maintenanceStopping.Cancel();
             if (Interlocked.Exchange(ref draining, 1) != 0) return;
             Console.Error.WriteLine("Siemens native direct drain: " + reason + "; retained native/worker evidence is never replayed or cleared.");
             new Thread(() => {

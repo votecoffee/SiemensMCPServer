@@ -49,9 +49,23 @@ There is no earlier unfenced plan whose complete fingerprint can be invalidated
 by a peer's harmless lifecycle append. New metadata claims remain independently
 visible: an unregistered owner blocks the scan, or an arriving claim invalidates
 the final exact index comparison. Registration and execution still require the
-reference writer lease. Busy exclusions refuse without dispatch or reprepare;
-the next eligible request may try again under the existing one-minute cooldown.
-An incomplete batch remains a barrier. No wakeup loop or move-intent retry is added.
+reference writer lease. Busy exclusions refuse without dispatch. One app-owned
+lane coalesces requests and permits at most two later, fresh attempts, sixty
+seconds apart, after a narrowly identified pre-write contention/index refusal or
+an owner still waiting to register. It stores no reviewed plan, reserves no native
+workspace and creates no extra process. The owning host's drain token cancels a
+pending delay and is checked before commit writes. An attempt marks write risk
+before creating its batch; after that point it can never request a retry. An
+incomplete batch, invalid data, changed preimage, scan/commit deadline or uncertain
+write does not enable another attempt. There is no repeating timer or move-intent
+replay. A new request after exhaustion still observes the existing cooldown.
+
+The finite lane can restore headroom after a quiescent metadata burst without
+another MCP launch or client request. It does not promise progress through a
+continuing burst, unregistered/unknown owners or a native writer that remains
+active: after three total attempts it stops and retains the refusal/barriers.
+Actual startup, EOF cancellation and installed timing require their own exact
+package gate; synthetic controls do not establish those acceptance results.
 
 Manual externally reviewed apply and restore retain their separate full rescan
 and epoch/writer checks. Apply still compares the complete reference fingerprint

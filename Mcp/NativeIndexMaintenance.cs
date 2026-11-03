@@ -55,8 +55,8 @@ namespace SiemensMCPServer.Mcp
     {
         internal static readonly JsonSerializerOptions Json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
         private static readonly HashSet<string> Text = new HashSet<string>(new[] { ".json", ".jsonl", ".xml", ".txt", ".log", ".csv", ".yaml", ".yml", ".scl", ".stl", ".md" }, StringComparer.OrdinalIgnoreCase);
-        private static long nextSchedule;
-        private static int scheduled;
+        private static readonly NativeIndexWakeup wakeup = new NativeIndexWakeup();
+        internal sealed class AutomaticAttempt { internal bool WritesStarted; }
         private static string last = "not-scheduled";
         internal static string Status => Volatile.Read(ref last);
         internal static int Needed(int active, int reserve) {
@@ -289,27 +289,28 @@ namespace SiemensMCPServer.Mcp
         // Automatic selection has no externally reviewed snapshot to preserve.
         // Hash/select once INSIDE the same retained writer exclusions used by the
         // final CAS. Manual Apply/Restore above still take an independent full scan.
-        internal static string Automatic(NativeReferenceFence fence, int reserve, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null) {
+        internal static string Automatic(NativeReferenceFence fence, int reserve, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null, CancellationToken stopping = default, AutomaticAttempt? attempt = null) {
             using var codeScope = legacyCoverage == null ? new NativeLegacyCoverage(fence.Root) : null;
             Func<IndexClaim, bool> covered = legacyCoverage ?? codeScope!.Covers;
-            trace?.Phase("epoch");
+            stopping.ThrowIfCancellationRequested(); trace?.Phase("epoch");
             var reference = fence.Exclusive();
             var exclusionClock = Stopwatch.StartNew();
             try {
                 using (reference)
                 using (var legacy = new NativeLegacyAdmissionFence(legacyNames ?? NativeLegacyAdmissionFence.Names())) {
                     var plan = Scan(fence, reserve, fence.Epoch(), covered, trace);
+                    stopping.ThrowIfCancellationRequested();
                     if (plan.Blockers.Length != 0) return "retained-blocked:" + plan.Blockers[0];
                     if (plan.Selected.Length == 0) return "headroom-satisfied";
                     trace?.Phase("validate"); ValidatePlan(fence, plan);
-                    CommitPrepared(fence, plan, plan, false, covered, exclusionClock, trace);
+                    CommitPrepared(fence, plan, plan, false, covered, exclusionClock, trace, stopping, attempt);
                     return "headroom-restored-unknown-outcomes-retained";
                 }
             } finally { trace?.ExecutionExclusion(exclusionClock.ElapsedMilliseconds); }
         }
         // Both entry points retain reference + all sixteen legacy exclusions.
         // No caller-controlled bypass, plan refresh, retry or move-intent replay.
-        private static object CommitPrepared(NativeReferenceFence fence, IndexPlan plan, IndexPlan fresh, bool restore, Func<IndexClaim, bool> covered, Stopwatch exclusionClock, NativeIndexTrace? trace) {
+        private static object CommitPrepared(NativeReferenceFence fence, IndexPlan plan, IndexPlan fresh, bool restore, Func<IndexClaim, bool> covered, Stopwatch exclusionClock, NativeIndexTrace? trace, CancellationToken stopping = default, AutomaticAttempt? attempt = null) {
             // Original claim ownership is immutable. Recheck every potential
             // writer under BOTH retained writer fences, within the same 10s scan
             // phase. An excluded original cannot dispatch or regain its birth
@@ -318,14 +319,14 @@ namespace SiemensMCPServer.Mcp
             // file/owner audit outside the 500ms launcher-lock preflight.
             var coveredOwners = new HashSet<string>(StringComparer.Ordinal);
             trace?.Phase("owner-audit"); foreach (string id in fresh.ActiveIds) {
-                Deadline(exclusionClock);
+                stopping.ThrowIfCancellationRequested(); Deadline(exclusionClock);
                 var e = Entry(fence.Root, id);
                 if (!Gone(e.OwnerObservation) && !Participates(fence.Root, e.Claim.Owner)) {
                     if (!covered(e.Claim)) throw new IOException("Legacy/unverifiable writer appeared; no commit.");
                     coveredOwners.Add(NativeLegacyCoverage.Key(e.Claim.Owner));
                 }
             }
-            Deadline(exclusionClock);
+            stopping.ThrowIfCancellationRequested(); Deadline(exclusionClock);
             string batch = Path.Combine(fence.Root, "state", "retained-inactive", plan.Batch); NativeIndexWindows.Ordinary(batch);
             var clock = Stopwatch.StartNew();
             trace?.Phase("commit"); using (var held = new CommitLocks(fence)) {
@@ -345,9 +346,11 @@ namespace SiemensMCPServer.Mcp
                         if (!current.Same(e.Preimage)) throw new IOException("Claim preimage changed; preserved.");
                     }
                     if (clock.ElapsedMilliseconds > 500) throw new IOException("Short commit preflight deadline exceeded; no move.");
-                    if (!restore) { Directory.CreateDirectory(batch); WriteNew(Path.Combine(batch, "plan.json"), plan); }
+                    stopping.ThrowIfCancellationRequested();
+                    if (!restore) { if (attempt != null) attempt.WritesStarted = true; Directory.CreateDirectory(batch); WriteNew(Path.Combine(batch, "plan.json"), plan); }
                     // Pending intent is durable before each move. A partial failure is never retried.
                     trace?.Phase("moves"); for (int i = 0; i < plan.Selected.Length; i++) {
+                        stopping.ThrowIfCancellationRequested();
                         if (clock.ElapsedMilliseconds > 1000) throw new IOException("Commit deadline exceeded; preserve partial batch and do not retry.");
                         var e = plan.Selected[i]; string active = ClaimPath(fence.Root, e.Claim.Generation), retained = Path.Combine(batch, e.Claim.Generation + ".json");
                         WriteNew(Path.Combine(batch, e.Claim.Generation + (restore ? ".restore-intent.json" : ".move-intent.json")), new { format = "siemens-index-move-v1", generation = e.Claim.Generation, originalExit = "UNKNOWN", nativeUncertaintyCleared = false, preimage = e.Preimage });
@@ -360,34 +363,40 @@ namespace SiemensMCPServer.Mcp
                 } finally { foreach (var file in claims) file.Dispose(); }
             }
         }
-        internal static void Schedule(NativeReferenceFence fence, int reserve) {
-            long now = Stopwatch.GetTimestamp();
-            if (now < Interlocked.Read(ref nextSchedule) || Interlocked.CompareExchange(ref scheduled, 1, 0) != 0) return;
-            Interlocked.Exchange(ref nextSchedule, now + 60L * Stopwatch.Frequency);
-            Volatile.Write(ref last, "queued");
-            ThreadPool.QueueUserWorkItem(_ => {
-                var trace = new NativeIndexTrace("automatic", details => NativeLifecycleDiagnostics.Record("index-maintenance", details));
-                string outcome = "refused"; Exception? failure = null;
+        internal static void Schedule(NativeReferenceFence fence, int reserve, CancellationToken stopping = default) {
+            wakeup.Request(() => ScheduledAttempt(fence, reserve, stopping), stopping, () => Volatile.Write(ref last, "queued"));
+        }
+        // Only a narrowly identified, proven pre-write refusal can ask the finite
+        // owning lane for a NEW attempt. No retained plan or intent is replayed.
+        internal static bool Retryable(AutomaticAttempt attempt, Exception error, CancellationToken stopping) => !attempt.WritesStarted && !stopping.IsCancellationRequested && error is IOException &&
+            (error.HResult == unchecked((int)0x80070020)
+            || error.Message == "Index reference fence is busy; no work dispatched."
+            || error.Message == "Active index changed; no replay or implicit restore."
+            || error.Message.StartsWith("An old admission lease is held", StringComparison.Ordinal));
+        internal static bool ScheduledAttempt(NativeReferenceFence fence, int reserve, CancellationToken stopping, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null) {
+            trace ??= new NativeIndexTrace("automatic", details => NativeLifecycleDiagnostics.Record("index-maintenance", details));
+            string outcome = "refused"; Exception? failure = null; var attempt = new AutomaticAttempt();
+            try {
+                stopping.ThrowIfCancellationRequested();
+                Volatile.Write(ref last, "running"); trace.Phase("register"); fence.Register();
+                // Registration stays ahead of scan coalescing. A peer whose
+                // registration is temporarily excluded retains its own wakeup.
+                trace.Phase("coalesce");
+                using var mutex = new Mutex(false, "Local\\SiemensIndexScan-" + NativeIndexWindows.Hash(Encoding.UTF8.GetBytes(fence.Root.ToUpperInvariant())));
+                bool owned; try { owned = mutex.WaitOne(0); } catch (AbandonedMutexException) { owned = true; }
+                if (!owned) { outcome = "coalesced"; Volatile.Write(ref last, "coalesced-peer-scan"); return false; }
                 try {
-                    Volatile.Write(ref last, "running"); trace.Phase("register"); fence.Register();
-                    // This coalescing lock does not reserve a metadata connection
-                    // or an engineering workspace. Diagnostics are buffered until
-                    // the scan/commit releases its reference/ledger fences.
-                    trace.Phase("coalesce");
-                    using var mutex = new Mutex(false, "Local\\SiemensIndexScan-" + NativeIndexWindows.Hash(Encoding.UTF8.GetBytes(fence.Root.ToUpperInvariant())));
-                    bool owned; try { owned = mutex.WaitOne(0); } catch (AbandonedMutexException) { owned = true; }
-                    if (!owned) { outcome = "coalesced"; Volatile.Write(ref last, "coalesced-peer-scan"); return; }
-                    try {
-                        trace.Phase("headroom");
-                        if (Needed(Ids(fence.Root).Length, reserve) == 0) { outcome = "headroom-satisfied"; Volatile.Write(ref last, outcome); return; }
-                        string result = Automatic(fence, reserve, trace: trace);
-                        outcome = result.StartsWith("retained-blocked:", StringComparison.Ordinal) ? "blocked"
-                            : result == "headroom-satisfied" ? result : "applied";
-                        Volatile.Write(ref last, result);
-                    } finally { mutex.ReleaseMutex(); }
-                } catch (Exception ex) { failure = ex; Volatile.Write(ref last, "retained-refused:" + ex.GetType().Name); }
-                finally { try { trace.Finish(outcome, failure); } finally { Interlocked.Exchange(ref scheduled, 0); } }
-            });
+                    stopping.ThrowIfCancellationRequested(); trace.Phase("headroom");
+                    if (Needed(Ids(fence.Root).Length, reserve) == 0) { outcome = "headroom-satisfied"; Volatile.Write(ref last, outcome); return false; }
+                    string result = Automatic(fence, reserve, legacyNames, legacyCoverage, trace, stopping, attempt);
+                    outcome = result.StartsWith("retained-blocked:", StringComparison.Ordinal) ? "blocked" : result == "headroom-satisfied" ? result : "applied";
+                    Volatile.Write(ref last, result);
+                    return !attempt.WritesStarted && result.StartsWith("retained-blocked:legacy-or-unverifiable-writer:", StringComparison.Ordinal);
+                } finally { mutex.ReleaseMutex(); }
+            } catch (Exception ex) {
+                failure = ex; Volatile.Write(ref last, "retained-refused:" + ex.GetType().Name);
+                return Retryable(attempt, ex, stopping);
+            } finally { trace.Finish(outcome, failure); }
         }
     }
 }

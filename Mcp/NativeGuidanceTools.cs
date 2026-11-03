@@ -21,7 +21,7 @@ namespace SiemensMCPServer.Mcp
         [Description("Inspect direct-native identity and guide scope without native API probing or implicit worker/service startup.")]
         public object Doctor() {
             var fence = NativeReferenceFence.Current;
-            if (fence != null) NativeIndexMaintenance.Schedule(fence, fence.Reserve);
+            if (fence != null) NativeIndexMaintenance.Schedule(fence, fence.Reserve, NativeHostLifetime.Stopping);
             return new { profile = "native-direct-candidate", version = AppRelease.Identity(typeof(NativeGuidanceTools).Assembly), indexMaintenance = new { status = NativeIndexMaintenance.Status,
                 retainedClaims = fence == null ? null : System.IO.Path.Combine(fence.Root, "state", "retained-inactive"), recovery = "Search both state/active and state/retained-inactive by generation and original owner identity. Retention never clears native journals or attests an exit." },
             lifetime = NativeHostLifetime.Identity, execution = NativeWorkAdmission.Snapshot(), manager = "Not reporting: no shared management endpoint", restart = "unavailable", guidance = guidance.Catalog(),
