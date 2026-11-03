@@ -1,6 +1,6 @@
 # Application timestamp versions
 
-The latest fixed generated checkpoint is **26.1103.160728**, stamped in **America/New_York** from `2026-11-03T21:07:28Z`, for the Windows process-image capitalization repair. Its focused registered-resource checks passed; installed acceptance and final normal-route verification remain separate. The prior immutable **26.1103.142259** transport, automatic wakeup and EOF evidence remains attributed to that package. New artifacts share the generated display/package/bounded .NET identity. SDK, protocol, validation-rule and independently reviewed framework dependency versions remain separate. The stable launcher keeps its fixed ABI and approved executable identity.
+The latest fixed generated checkpoint is **26.1103.164025**, stamped in **America/New_York** from `2026-11-03T21:40:25Z`, for bounded complete reference IO overlap and retained ancestor-chain traversal. Its reference-heavy parity fixture passed within the unchanged10s scan deadline. Installed acceptance and final normal-route verification remain separate. Existing case-identity, transport, automatic wakeup, EOF and native-domain evidence stays attributed to the packages actually tested. SDK, protocol, validation-rule and framework dependency versions remain separate. The stable launcher keeps its fixed ABI and approved executable identity.
 
 | Identity | Current value | Rule |
 | --- | --- | --- |
