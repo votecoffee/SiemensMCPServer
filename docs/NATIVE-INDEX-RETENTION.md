@@ -47,6 +47,16 @@ different paths, unregistered owners and uncertain live resource members retain
 their existing refusal behavior. Original records are never rewritten to change
 their spelling, ownership or outcome.
 
+Reference enumeration and full-file reads use two bounded reader lanes. Each
+owns an independent directory scope, joins its reads before releasing handles
+and yields results in input order. The consumer still hashes and decodes every
+file and builds the complete sorted reference inventory. At most two read tasks
+are outstanding; buffered raw records are bounded to24MiB, with the original
+8MiB per-file,32MiB aggregate,4096 reference-file and16384 entry limits.
+Directory scopes cache only original ancestor handle chains. Every traversal
+still inspects each original handle; inspection results are never cached.
+The10s scan,500ms short preflight,1s move and15s shutdown limits are unchanged.
+
 Automatic retention acquires the reference exclusion and all sixteen legacy
 admission leases before its one complete preparation. It hashes every reference,
 including typed lifecycle files, selects only proven-dead unreferenced claims,

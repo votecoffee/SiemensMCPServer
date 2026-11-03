@@ -107,13 +107,14 @@ namespace SiemensMCPServer.Mcp
             return new IndexEntry { Claim = claim, Preimage = preimage, OwnerObservation = NativeIndexWindows.OwnerState(claim.Owner) };
         }
         private static void Deadline(Stopwatch clock) { if (clock.ElapsedMilliseconds > 10000) throw new IOException("Bounded index scan deadline exceeded; no commit."); }
-        private static IEnumerable<string> References(string root, NativeIndexWindows.DirectoryScope directories, Action deadline) {
+        private static IEnumerable<string> References(string root, NativeIndexWindows.DirectoryScope directories, NativeReferenceReader readers, Action deadline) {
             var pending = new Stack<string>(); pending.Push(root); int count = 0;
             while (pending.Count != 0) {
                 string directory = pending.Pop(); directories.Directory(directory);
-                foreach (string path in Directory.EnumerateFileSystemEntries(directory)) {
-                    deadline(); if (++count > 16384) throw new IOException("Reference directory bound exceeded.");
-                    var attributes = directories.Attributes(path);
+                string[] children = Directory.EnumerateFileSystemEntries(directory).Select(path => { deadline(); return path; }).Take(16385 - count).ToArray();
+                if (count + children.Length > 16384) throw new IOException("Reference directory bound exceeded.");
+                foreach (var entry in readers.Attributes(children, deadline)) {
+                    deadline(); count++; string path = entry.Path; var attributes = entry.Attributes;
                     string rel = path.Substring(root.Length + 1).Replace('\\', '/');
                     if ((attributes & FileAttributes.Directory) != 0) {
                         if (rel == "r" || rel == "p" || rel == "CodexMarketplace" || rel == "extensions" || rel == "state/active") continue;
@@ -222,10 +223,11 @@ namespace SiemensMCPServer.Mcp
             trace?.Phase("resources"); ResourceWriters(root, blockers, coveredOwners, () => Deadline(clock), directories);
             var hits = entries.ToDictionary(e => e.Claim.Generation, e => new List<string>());
             var inventory = new List<object>();
-            trace?.Phase("enumerate"); var referencePaths = References(root, directories, () => Deadline(clock)).OrderBy(p => p, StringComparer.Ordinal).ToArray();
-            trace?.Phase("references"); foreach (string path in referencePaths) {
+            using var readers = new NativeReferenceReader(root);
+            trace?.Phase("enumerate"); var referencePaths = References(root, directories, readers, () => Deadline(clock)).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            trace?.Phase("references"); foreach (var input in readers.Read(referencePaths, () => Deadline(clock))) {
                 Deadline(clock); if (++plan.ReferenceFiles > 4096) throw new IOException("Reference file bound exceeded.");
-                byte[] raw = Read(path, 8 * 1024 * 1024, out var metadata, directories); plan.ReferenceBytes += raw.Length;
+                string path = input.Path; byte[] raw = input.Bytes; var metadata = input.Metadata; plan.ReferenceBytes += raw.Length;
                 if (plan.ReferenceBytes > 32 * 1024 * 1024) throw new IOException("Reference byte bound exceeded.");
                 string relative = path.Substring(root.Length + 1).Replace('\\', '/'); bool lifecycle = LifecycleOnly(root, relative, raw);
                 inventory.Add(new { relative, metadata.Sha256, metadata.Bytes, lifecycle });

@@ -47,6 +47,8 @@ Routine native updates preserve the small launcher executable so its Siemens Ope
 
 Native retention compares Windows process-image paths without regard to capitalization while retaining exact PID/creation-time checks and resource uncertainty barriers. See [native lifecycle and retention](docs/NATIVE-INDEX-RETENTION.md).
 
+Reference scans overlap enumeration and file reads through two bounded lanes while preserving full hashes, text checks, ordered decisions and the existing scan deadline.
+
 The [scoped maintenance validator](docs/NATIVE-MAINTENANCE-ACCEPTANCE.md) recognizes an exact reviewed retention follow-up while retaining the original native acceptance chain. The follow-up still requires its own candidate metadata and automatic-retention proof plus independent review before installation.
 
 The separate [exact maintenance publisher](MaintenancePublisher/README.md) validates the fixed `113912` to immutable `142259` transition and the subsequent `142259` to `160728` image-case repair. Its operator manifest, exact approvals, retained proof chain and current installation preimage must match; publication and final normal-route verification remain separate.

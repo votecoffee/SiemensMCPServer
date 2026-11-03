@@ -30,6 +30,7 @@
     <Compile Include="../Mcp/NativeInputStream.cs" Link="NativeInputStream.cs" />
     <Compile Include="../Mcp/NativeLifecycleDiagnostics.cs" Link="NativeLifecycleDiagnostics.cs" />
     <Compile Include="../Mcp/NativeIndexWindows.cs" Link="NativeIndexWindows.cs" />
+    <Compile Include="../Mcp/NativeReferenceReader.cs" Link="NativeReferenceReader.cs" />
     <Compile Include="../Mcp/NativeReferenceFence.cs" Link="NativeReferenceFence.cs" />
     <Compile Include="../Mcp/NativeIndexMaintenance.cs" Link="NativeIndexMaintenance.cs" />
     <Compile Include="../Mcp/NativeIndexWakeup.cs" Link="NativeIndexWakeup.cs" />

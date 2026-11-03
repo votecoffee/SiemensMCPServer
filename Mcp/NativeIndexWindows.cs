@@ -161,7 +161,7 @@ namespace SiemensMCPServer.Mcp
         internal sealed class DirectoryScope : IDisposable
         {
             private readonly string root;
-            private readonly System.Collections.Generic.Dictionary<string, SafeFileHandle> held = new System.Collections.Generic.Dictionary<string, SafeFileHandle>(StringComparer.OrdinalIgnoreCase);
+            private readonly System.Collections.Generic.Dictionary<string, SafeFileHandle[]> held = new System.Collections.Generic.Dictionary<string, SafeFileHandle[]>(StringComparer.OrdinalIgnoreCase);
             private readonly System.Collections.Generic.List<SafeFileHandle> order = new System.Collections.Generic.List<SafeFileHandle>();
             internal DirectoryScope(string root) {
                 this.root = Path.GetFullPath(root).TrimEnd('\\', '/');
@@ -175,9 +175,12 @@ namespace SiemensMCPServer.Mcp
             private void Pin(string path) {
                 // Preserve drive roots, whose trailing separator is significant.
                 string full = Path.GetFullPath(path);
+                // Cache only the original path-to-handle chain, never metadata
+                // or an inspection result. Recheck EVERY retained ancestor in
+                // the original root-to-leaf order on every traversal/open.
+                if (held.TryGetValue(full, out var original)) { foreach (var ancestor in original) Inspect(ancestor); return; }
                 string? parent = Path.GetDirectoryName(full);
                 if (parent != null) Pin(parent);
-                if (held.TryGetValue(full, out var original)) { Inspect(original); return; }
                 // A data-read handle participates in Windows sharing checks;
                 // READ_ATTRIBUTES alone did not prevent directory rename in the
                 // disposable control. Share writes for child atomic replacement.
@@ -185,7 +188,9 @@ namespace SiemensMCPServer.Mcp
                 try {
                     if (handle.IsInvalid) throw new Win32Exception();
                     Inspect(handle);
-                    held.Add(full, handle); order.Add(handle);
+                    SafeFileHandle[] ancestors = parent == null ? Array.Empty<SafeFileHandle>() : held[parent];
+                    var chain = new SafeFileHandle[ancestors.Length + 1]; Array.Copy(ancestors, chain, ancestors.Length); chain[chain.Length - 1] = handle;
+                    held.Add(full, chain); order.Add(handle);
                 } catch { handle.Dispose(); throw; }
             }
             private static void Inspect(SafeFileHandle handle) {
