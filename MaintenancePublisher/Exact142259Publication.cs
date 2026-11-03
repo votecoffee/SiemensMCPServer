@@ -74,7 +74,12 @@ namespace SiemensMCPServer.Mcp
             double drained = raw.GetProperty("terminalWithin15sDrain").GetProperty("observed").GetProperty("monotonicNs").GetInt64() / 1e9 - raw.GetProperty("eof").GetProperty("monotonic").GetDouble(); Need(drained >= 0 && drained <= 15, "Original EOF drain exceeded15s.");
             Number(review, "preserved_synthetic_originals_all_fields", 97); Number(review, "retained_originals", 2); Number(review, "committed_headroom", 32); Number(review, "requests_after_fixture_release", 0); Yes(review, "original_root_signal0_exit0_job_empty_before_close"); Number(review, "native_worker_TIA_install_calls", 0);
         }
-        public static Lease ValidateExact142259(string receiptPath, string packagePath, string preparedSource, string root, string expectedSelection, bool allowWrites, string expectedReceiptHash, string expectedSourceReview, string expectedActualReview) {
+        public static Lease ValidateExact142259(string receiptPath, string packagePath, string preparedSource, string root, string expectedSelection, bool allowWrites, string expectedReceiptHash, string expectedSourceReview, string expectedActualReview)
+            => ValidatePublication142259Core(receiptPath, packagePath, preparedSource, root, expectedSelection, allowWrites, expectedReceiptHash, expectedSourceReview, expectedActualReview, Path.Combine(root, "launcher", "current.json"));
+        // The image-case adoption alone may revalidate this historical chain
+        // through the exact selection backup retained by the settled publication.
+        // The public142259 entry always validates current.json as before.
+        private static Lease ValidatePublication142259Core(string receiptPath, string packagePath, string preparedSource, string root, string expectedSelection, bool allowWrites, string expectedReceiptHash, string expectedSourceReview, string expectedActualReview, string pointerPath) {
             var lease = new Lease();
             try {
                 byte[] raw = lease.Read(receiptPath, 2 * 1024 * 1024); Need(Hash(raw) == expectedReceiptHash && Regex.IsMatch(expectedReceiptHash ?? "", "\\A[0-9a-f]{64}\\z"), "Independent publication bundle hash differs."); var r = Json(raw);
@@ -82,7 +87,7 @@ namespace SiemensMCPServer.Mcp
                 Need(Digest(r, "candidateZipSha256") == PublicationPackage && Text(r, "candidateSourceCommit") == PublicationCommit, "Only exact142259 publication is supported.");
                 var m = new Model { Receipt = r, Candidate = ReadPackage(lease, packagePath, PublicationPackage, string.IsNullOrEmpty(preparedSource) ? null : preparedSource), AllowWrites = allowWrites };
                 var b = r.GetProperty("baseline"); Keys(b, "package", "installation", "selectionSha256", "snapshotSha256", "policySha256", "allowWrites", "assets"); var bp = b.GetProperty("package"); Keys(bp, "path", "sha256"); Need(Digest(bp, "sha256") == PublicationBaseline, "Unsupported current baseline."); m.Baseline = ReadPackage(lease, Text(bp, "path"), PublicationBaseline); FixedPublicationPackages(m.Candidate, m.Baseline);
-                root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar); byte[] pointer = lease.Read(Path.Combine(root, "launcher", "current.json"), 4096, true); m.Selection = Hash(pointer); Need(expectedSelection != "" && m.Selection == expectedSelection && m.Selection == Digest(b, "selectionSha256"), "Current selection CAS preimage differs.");
+                root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar); byte[] pointer = lease.Read(pointerPath, 4096, true); m.Selection = Hash(pointer); Need(expectedSelection != "" && m.Selection == expectedSelection && m.Selection == Digest(b, "selectionSha256"), "Selected pointer preimage differs.");
                 var pd = Json(pointer); Keys(pd, "schemaVersion", "snapshotSha256"); Number(pd, "schemaVersion", 1); m.Snapshot = Digest(pd, "snapshotSha256"); Need(m.Snapshot == PublicationSnapshot && m.Snapshot == Digest(b, "snapshotSha256"), "Current113912 snapshot differs.");
                 byte[] snap = lease.Read(Path.Combine(root, "launcher", "snapshots", m.Snapshot + ".json"), 1024 * 1024); Need(Hash(snap) == m.Snapshot, "Snapshot hash differs."); var snapshot = Json(snap);
                 Need(Text(snapshot, "profile") == "direct-native" && Text(snapshot, "packageSha256") == PublicationBaseline && Text(snapshot, "version") == "26.1102.113912" && Text(snapshot, "tiaVersion") == m.Candidate.Api && snapshot.GetProperty("allowWrites").GetBoolean() == allowWrites && allowWrites == b.GetProperty("allowWrites").GetBoolean(), "Baseline permission/API identity differs.");
@@ -103,7 +108,7 @@ namespace SiemensMCPServer.Mcp
                 Need(actualBound, "Raw actual receipt omitted from sealed packet."); byte[] delta = Ref(lease, r.GetProperty("delta")); m.Delta = Json(delta); CheckDelta(m);
                 // Still require the same path preimage at the end of a read-only
                 // preflight; actual publication repeats validation under its lock.
-                Need(Hash(lease.Read(Path.Combine(root, "launcher", "current.json"), 4096, true)) == expectedSelection, "Selection changed during validation.");
+                Need(Hash(lease.Read(pointerPath, 4096, true)) == expectedSelection, "Selection changed during validation.");
                 lease.ReportJson = JsonSerializer.Serialize(new { kind = Publication142259Format, candidateZipSha256 = PublicationPackage, candidateSourceCommit = PublicationCommit, installedBaselinePackageSha256 = PublicationBaseline, acceptanceBundleSha256 = expectedReceiptHash, retainedUpgradeSha256 = oldHash, historicalNativePackageSha256 = NativePackage, inheritedNativeScope = Text(historical.Retained!.NativeReceipt, "scope"), inheritedProofRoles = Roles, newNativeSemanticsTested = false, mechanismProof = "One exact private142259 metadata/refusal/wakeup/retention/EOF cycle", finalSavedNormalMetadataRequired = true, publication = "External source/actual approval, immutable package, full historical chain, current CAS/policy/assets and unchanged publication body." }); return lease;
             } catch { lease.Dispose(); throw; }
         }

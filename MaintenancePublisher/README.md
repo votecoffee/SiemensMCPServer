@@ -1,15 +1,30 @@
 # Exact maintenance publisher
 
-This data-only .NET Framework library supports one operator-side publication:
+This data-only .NET Framework library supports two fixed operator-side publications:
 the retained `26.1102.113912` baseline to the immutable reviewed
 `26.1103.142259` runtime ZIP. It has no executable entry point, MCP SDK or Siemens
 API reference. Its JSON dependency matches the native launcher's pinned version.
+
+The image-case gate supports only the settled `26.1103.142259` installation to
+the exact `26.1103.160728` package. It verifies the complete current inventory,
+policy, pointer preimage and twelve approved assets; then revalidates the full
+earlier chain through the selection backup retained by the settled publication.
+The historical pointer is never presented as the current installation.
+
+Build that operator bundle with `Build-MaintenancePublisher.ps1 -ImageCase`.
+`Publish-ReviewedImageCaseMaintenance.ps1` defaults to read-only validation;
+its source-review hash must name an independent approval of the exact package,
+and its `ExpectedActualReviewSha256` parameter names the focused fixture-proof
+hash. The retained TRX must show all eight checks passing, including the one
+registered mixed-case resource fixture and negative identity/barrier cases.
+Earlier failed fixture receipts remain failures. Publication requires the
+separate `-Publish` switch and uses the unchanged publication body.
 
 Use Windows PowerShell5.1 for the operator entry. Its host guard avoids JSON
 assembly conflicts with PowerShell Core; it does not change any installed runtime.
 
 The library links the original V1/V2 validator and adds the exact publication
-check through a partial class. Original checks and historical proof roles remain
+checks through a partial class. Original checks and historical proof roles remain
 required. It does not replace or rebuild the tested runtime. The operator bundle
 has its own source commit and externally checked manifest.
 
