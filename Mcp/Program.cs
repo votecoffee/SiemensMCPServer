@@ -89,6 +89,11 @@ namespace SiemensMCPServer.Mcp
                     NativeHostLifetime.BindStop(lifetime.StopApplication);
                     await host.RunAsync().ConfigureAwait(false);
                 }
+                // Cancellation forbids delayed/new attempts. Join the current
+                // unit before a clean return; the already-running drain fence
+                // retains its original configured deadline and forced outcome.
+                NativeHostLifetime.BeginDrain("main-completion");
+                await NativeIndexMaintenance.DrainAsync().ConfigureAwait(false);
                 NativeLifecycleDiagnostics.Record("main-return-intent", new { code = NativeHostLifetime.ExitCode });
                 NativeLifecycleDiagnostics.Flush();
                 return NativeHostLifetime.ExitCode;

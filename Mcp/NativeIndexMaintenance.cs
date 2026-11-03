@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace SiemensMCPServer.Mcp
 {
@@ -56,7 +57,7 @@ namespace SiemensMCPServer.Mcp
         internal static readonly JsonSerializerOptions Json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
         private static readonly HashSet<string> Text = new HashSet<string>(new[] { ".json", ".jsonl", ".xml", ".txt", ".log", ".csv", ".yaml", ".yml", ".scl", ".stl", ".md" }, StringComparer.OrdinalIgnoreCase);
         private static readonly NativeIndexWakeup wakeup = new NativeIndexWakeup();
-        internal sealed class AutomaticAttempt { internal bool WritesStarted; }
+        internal sealed class AutomaticAttempt { internal bool WritesStarted, WriteFailed; }
         private static string last = "not-scheduled";
         internal static string Status => Volatile.Read(ref last);
         internal static int Needed(int active, int reserve) {
@@ -292,6 +293,7 @@ namespace SiemensMCPServer.Mcp
         internal static string Automatic(NativeReferenceFence fence, int reserve, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null, CancellationToken stopping = default, AutomaticAttempt? attempt = null) {
             using var codeScope = legacyCoverage == null ? new NativeLegacyCoverage(fence.Root) : null;
             Func<IndexClaim, bool> covered = legacyCoverage ?? codeScope!.Covers;
+            attempt ??= new AutomaticAttempt();
             stopping.ThrowIfCancellationRequested(); trace?.Phase("epoch");
             var reference = fence.Exclusive();
             var exclusionClock = Stopwatch.StartNew();
@@ -350,7 +352,8 @@ namespace SiemensMCPServer.Mcp
                     if (!restore) { if (attempt != null) attempt.WritesStarted = true; Directory.CreateDirectory(batch); WriteNew(Path.Combine(batch, "plan.json"), plan); }
                     // Pending intent is durable before each move. A partial failure is never retried.
                     trace?.Phase("moves"); for (int i = 0; i < plan.Selected.Length; i++) {
-                        stopping.ThrowIfCancellationRequested();
+                        // Once the batch may exist, finish this bounded unit;
+                        // shutdown joins it rather than interrupting its moves.
                         if (clock.ElapsedMilliseconds > 1000) throw new IOException("Commit deadline exceeded; preserve partial batch and do not retry.");
                         var e = plan.Selected[i]; string active = ClaimPath(fence.Root, e.Claim.Generation), retained = Path.Combine(batch, e.Claim.Generation + ".json");
                         WriteNew(Path.Combine(batch, e.Claim.Generation + (restore ? ".restore-intent.json" : ".move-intent.json")), new { format = "siemens-index-move-v1", generation = e.Claim.Generation, originalExit = "UNKNOWN", nativeUncertaintyCleared = false, preimage = e.Preimage });
@@ -363,9 +366,14 @@ namespace SiemensMCPServer.Mcp
                 } finally { foreach (var file in claims) file.Dispose(); }
             }
         }
-        internal static void Schedule(NativeReferenceFence fence, int reserve, CancellationToken stopping = default) {
-            wakeup.Request(() => ScheduledAttempt(fence, reserve, stopping), stopping, () => Volatile.Write(ref last, "queued"));
+        internal static void Schedule(NativeReferenceFence fence, int reserve, CancellationToken stopping) {
+            wakeup.Request(() => {
+                var attempt = new AutomaticAttempt();
+                try { return ScheduledAttempt(fence, reserve, stopping, attempt: attempt); }
+                finally { if (attempt.WriteFailed) wakeup.PreserveWriteFailure(); }
+            }, stopping, () => Volatile.Write(ref last, "queued"));
         }
+        internal static Task DrainAsync() => wakeup.DrainAsync();
         // Only a narrowly identified, proven pre-write refusal can ask the finite
         // owning lane for a NEW attempt. No retained plan or intent is replayed.
         internal static bool Retryable(AutomaticAttempt attempt, Exception error, CancellationToken stopping) => !attempt.WritesStarted && !stopping.IsCancellationRequested && error is IOException &&
@@ -373,9 +381,9 @@ namespace SiemensMCPServer.Mcp
             || error.Message == "Index reference fence is busy; no work dispatched."
             || error.Message == "Active index changed; no replay or implicit restore."
             || error.Message.StartsWith("An old admission lease is held", StringComparison.Ordinal));
-        internal static bool ScheduledAttempt(NativeReferenceFence fence, int reserve, CancellationToken stopping, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null) {
+        internal static bool ScheduledAttempt(NativeReferenceFence fence, int reserve, CancellationToken stopping, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null, AutomaticAttempt? attempt = null) {
             trace ??= new NativeIndexTrace("automatic", details => NativeLifecycleDiagnostics.Record("index-maintenance", details));
-            string outcome = "refused"; Exception? failure = null; var attempt = new AutomaticAttempt();
+            string outcome = "refused"; Exception? failure = null; attempt ??= new AutomaticAttempt();
             try {
                 stopping.ThrowIfCancellationRequested();
                 Volatile.Write(ref last, "running"); trace.Phase("register"); fence.Register();
@@ -394,7 +402,8 @@ namespace SiemensMCPServer.Mcp
                     return !attempt.WritesStarted && result.StartsWith("retained-blocked:legacy-or-unverifiable-writer:", StringComparison.Ordinal);
                 } finally { mutex.ReleaseMutex(); }
             } catch (Exception ex) {
-                failure = ex; Volatile.Write(ref last, "retained-refused:" + ex.GetType().Name);
+                failure = ex; attempt.WriteFailed = attempt.WritesStarted;
+                Volatile.Write(ref last, "retained-refused:" + ex.GetType().Name);
                 return Retryable(attempt, ex, stopping);
             } finally { trace.Finish(outcome, failure); }
         }

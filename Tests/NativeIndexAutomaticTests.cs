@@ -213,6 +213,54 @@ public class NativeIndexAutomaticTests
     }
 
     [Fact]
+    public async Task ShutdownJoinsAPreIntentScanBeforeItCanReportCleanCompletion()
+    {
+        var f = new Fixture(); using var stopping = new CancellationTokenSource(); using var release = new ManualResetEventSlim();
+        var scanning = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously); int checks = 0, attempts = 0, delays = 0; bool clean = false;
+        var lane = new NativeIndexWakeup(_ => { delays++; return Task.CompletedTask; });
+        Assert.True(lane.Request(() => { attempts++; return NativeIndexMaintenance.ScheduledAttempt(f.Fence, 32, stopping.Token, f.Names, _ => { if (++checks == 2) { scanning.SetResult(true); Assert.True(release.Wait(3000)); } return true; }); }, stopping.Token, () => { }));
+        try {
+            await scanning.Task.WaitAsync(TimeSpan.FromSeconds(3)); stopping.Cancel();
+            async Task Report() { await lane.DrainAsync(); clean = true; }
+            Task joined = Report(); Assert.False(joined.IsCompleted); Assert.False(clean);
+            release.Set(); await joined.WaitAsync(TimeSpan.FromSeconds(3)); Assert.True(clean); f.NoMoves();
+        } finally { release.Set(); }
+        Assert.Equal(1, attempts); Assert.Equal(0, delays);
+        Console.WriteLine(JsonSerializer.Serialize(new { f.Root, stage = "pre-intent", awaitedCurrentAttempt = true, noCleanReturnWhileUnfinished = true, cleanAfterCancelledScan = clean, attempts, delays }));
+    }
+
+    [Fact]
+    public async Task ARealPostIntentMoveFailureIsJoinedAndNeverBecomesCleanOrRetried()
+    {
+        var f = new Fixture(); using var stopping = new CancellationTokenSource(); using var release = new ManualResetEventSlim();
+        var failedIntent = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously); var state = new NativeIndexMaintenance.AutomaticAttempt();
+        FileStream? obstruction = null; int checks = 0, attempts = 0, delays = 0; bool clean = false;
+        var lane = new NativeIndexWakeup(_ => { delays++; return Task.CompletedTask; });
+        Assert.True(lane.Request(() => {
+            attempts++;
+            try {
+                bool retry = NativeIndexMaintenance.ScheduledAttempt(f.Fence, 32, stopping.Token, f.Names, _ => {
+                    // Share reads, deny DELETE: claim validation remains possible,
+                    // then the real same-volume Move fails after durable intent.
+                    if (++checks == 2) obstruction = new FileStream(f.ClaimPath(1.ToString("x32")), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    return true;
+                }, attempt: state);
+                Assert.False(retry); Assert.True(state.WritesStarted); Assert.True(state.WriteFailed);
+                string batch = Assert.Single(f.Batches()); Assert.Single(Directory.GetFiles(batch, "*.move-intent.json")); Assert.False(File.Exists(Path.Combine(batch, "retained.json")));
+                failedIntent.SetResult(true); Assert.True(release.Wait(3000)); return retry;
+            } finally { if (state.WriteFailed) lane.PreserveWriteFailure(); }
+        }, stopping.Token, () => { }));
+        try {
+            await failedIntent.Task.WaitAsync(TimeSpan.FromSeconds(5)); stopping.Cancel();
+            async Task Report() { await lane.DrainAsync(); clean = true; }
+            Task joined = Report(); Assert.False(joined.IsCompleted); Assert.False(clean);
+            release.Set(); await Assert.ThrowsAsync<IOException>(async () => await joined.WaitAsync(TimeSpan.FromSeconds(3))); Assert.False(clean);
+        } finally { release.Set(); obstruction?.Dispose(); }
+        Assert.Equal(1, attempts); Assert.Equal(0, delays); Assert.True(File.Exists(f.ClaimPath(1.ToString("x32"))));
+        Console.WriteLine(JsonSerializer.Serialize(new { f.Root, stage = "after-durable-intent", genuineMoveFailure = true, awaitedCurrentAttempt = true, clean, attempts, delays, state.WritesStarted, state.WriteFailed, originalExit = "UNKNOWN" }));
+    }
+
+    [Fact]
     public void TheExistingTenSecondAuditDeadlineStillRefusesAndRecordsAdmissionDenial()
     {
         var f = new Fixture(); int checks = 0, dispatched = 0; object? evidence = null; var trace = new NativeIndexTrace("automatic", value => evidence = value);

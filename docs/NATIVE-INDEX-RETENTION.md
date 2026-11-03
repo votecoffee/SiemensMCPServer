@@ -54,8 +54,15 @@ lane coalesces requests and permits at most two later, fresh attempts, sixty
 seconds apart, after a narrowly identified pre-write contention/index refusal or
 an owner still waiting to register. It stores no reviewed plan, reserves no native
 workspace and creates no extra process. The owning host's drain token cancels a
-pending delay and is checked before commit writes. An attempt marks write risk
-before creating its batch; after that point it can never request a retry. An
+pending delay and is checked before commit writes. Main awaits the lane's current
+attempt after host disposal and before any main-return intent. The existing host
+drain fence keeps its original configured deadline; joining does not extend it.
+A pre-intent scan cancels before commit. Once a batch may exist, the current
+one-second commit unit finishes or fails with its evidence retained. A genuine
+post-write failure latches an uncertainty barrier in the owning lane, so shutdown
+returns a failed result instead of reporting clean EOF. If the existing drain
+fence expires, its forced/uncertain exit remains authoritative. An attempt marks
+write risk before creating its batch; after that point it can never request a retry. An
 incomplete batch, invalid data, changed preimage, scan/commit deadline or uncertain
 write does not enable another attempt. There is no repeating timer or move-intent
 replay. A new request after exhaustion still observes the existing cooldown.
