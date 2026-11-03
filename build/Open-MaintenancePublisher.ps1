@@ -1,0 +1,62 @@
+param([Parameter(Mandatory=$true)][string]$Manifest,[Parameter(Mandatory=$true)][string]$ExpectedSha256)
+$ErrorActionPreference='Stop'
+$held=[Collections.Generic.List[IDisposable]]::new()
+if(-not ('SiemensPublisherDirectoryLease' -as [type])) { Add-Type -TypeDefinition @'
+using System;using System.IO;using System.Text;using System.Collections.Generic;using System.ComponentModel;using System.Runtime.InteropServices;using Microsoft.Win32.SafeHandles;
+public sealed class SiemensPublisherDirectoryLease:IDisposable {
+ [StructLayout(LayoutKind.Sequential)]struct Info {public uint Attributes;public System.Runtime.InteropServices.ComTypes.FILETIME Created,Accessed,Written;public uint Volume,High,Low,Links,IndexHigh,IndexLow;}
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern SafeFileHandle CreateFile(string p,uint a,uint s,IntPtr x,uint m,uint f,IntPtr t);
+ [DllImport("kernel32.dll",SetLastError=true)]static extern bool GetFileInformationByHandle(SafeFileHandle h,out Info i);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern uint GetFinalPathNameByHandle(SafeFileHandle h,StringBuilder p,uint n,uint f);
+ readonly List<SafeFileHandle> handles=new List<SafeFileHandle>();readonly List<string> paths=new List<string>();
+ public int HeldDirectoryCount {get{return handles.Count;}}
+ static string Physical(SafeFileHandle h){var b=new StringBuilder(32768);uint n=GetFinalPathNameByHandle(h,b,(uint)b.Capacity,0);if(n==0||n>=b.Capacity)throw new Win32Exception();string p=b.ToString();return p.StartsWith(@"\\?\UNC\")?@"\\"+p.Substring(8):p.StartsWith(@"\\?\")?p.Substring(4):p;}
+ void Pin(string path){string parent=Path.GetDirectoryName(path);if(parent!=null)Pin(parent);var h=CreateFile(path,0x80000000,3,IntPtr.Zero,3,0x02200000,IntPtr.Zero);if(h.IsInvalid){h.Dispose();throw new Win32Exception();}handles.Add(h);paths.Add(path);Check();}
+ public SiemensPublisherDirectoryLease(string path){try{Pin(Path.GetFullPath(path));}catch{Dispose();throw;}}
+ public void Check(){for(int n=0;n<handles.Count;n++){Info i;if(!GetFileInformationByHandle(handles[n],out i))throw new Win32Exception();if((i.Attributes&0x410)!=0x10||!string.Equals(Physical(handles[n]),paths[n],StringComparison.OrdinalIgnoreCase))throw new IOException("Publisher ancestor identity changed");}}
+ public void CheckFile(string path,SafeFileHandle h){Check();if(!string.Equals(Physical(h),Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase))throw new IOException("Publisher leaf no longer belongs to retained ancestors");}
+ public void Dispose(){for(int n=handles.Count-1;n>=0;n--)handles[n].Dispose();handles.Clear();paths.Clear();}
+}
+'@ }
+$directoryPins=$null
+function Assert-PublisherOrdinary([string]$Path) {
+    for($p=[IO.Path]::GetFullPath($Path);$p;$p=[IO.Path]::GetDirectoryName($p)) {
+        if((Test-Path -LiteralPath $p) -and ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Linked publisher input'}
+    }
+}
+function Read-PublisherFile([string]$Path) {
+    Assert-PublisherOrdinary $Path
+    $directoryPins.Check()
+    $stream=[IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$held.Add($stream);$directoryPins.CheckFile($Path,$stream.SafeFileHandle)
+    if($stream.Length -gt 8MB){throw 'Publisher member bound'}
+    $memory=[IO.MemoryStream]::new();try{$stream.CopyTo($memory);return ,$memory.ToArray()}finally{$memory.Dispose()}
+}
+function Get-PublisherDigest([byte[]]$Raw) {
+    $algorithm=[Security.Cryptography.SHA256]::Create();try{[BitConverter]::ToString($algorithm.ComputeHash($Raw)).Replace('-','').ToLowerInvariant()}finally{$algorithm.Dispose()}
+}
+try {
+    if($ExpectedSha256 -cnotmatch '^[0-9a-f]{64}$'){throw 'Independently supplied publisher manifest hash required'}
+    $Manifest=[IO.Path]::GetFullPath($Manifest);$root=[IO.Path]::GetDirectoryName($Manifest)
+    $directoryPins=[SiemensPublisherDirectoryLease]::new($root);$held.Add($directoryPins)
+    $raw=Read-PublisherFile $Manifest
+    if((Get-PublisherDigest $raw) -cne $ExpectedSha256){throw 'Publisher manifest hash differs'}
+    $data=[Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-Json
+    if($data.format -cne 'siemens-exact142259-publisher-v1' -or $data.entry -cne 'SiemensMCPServer.MaintenancePublisher.dll' -or $data.runtimePackageSha256 -cne 'c6fed4f8b67f5d8080657eb549a35f9ff56d2c749a1e6bda0544db27f476aab8'){throw 'Unsupported publisher manifest'}
+    $names=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase);$total=0L
+    if(@($data.files).Count -lt 2 -or @($data.files).Count -gt 32){throw 'Publisher inventory bound'}
+    foreach($row in $data.files) {
+        if(-not $row.path -or [IO.Path]::GetFileName($row.path) -cne $row.path -or $row.path -match '[\\/:]' -or $row.path -match '\.exe$|^Siemens\.Engineering' -or -not $names.Add([string]$row.path)){throw 'Invalid/duplicate publisher member'}
+        $bytes=Read-PublisherFile (Join-Path $root $row.path);$total+=$bytes.Length
+        if($total -gt 64MB -or $bytes.Length -ne $row.bytes -or (Get-PublisherDigest $bytes) -cne $row.sha256){throw 'Publisher payload differs'}
+    }
+    if(-not $names.Contains($data.entry)){throw 'Publisher entry absent'}
+    $actual=@(Get-ChildItem -LiteralPath $root -Force -File|Where-Object {$_.FullName -ine $Manifest})
+    if($actual.Count -ne $names.Count -or @($actual|Where-Object {-not $names.Contains($_.Name)}).Count -or @(Get-ChildItem -LiteralPath $root -Force -Directory).Count){throw 'Unlisted publisher payload'}
+    $directoryPins.Check()
+    $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $root $data.entry))
+    if($assembly.GetName().Name -cne 'SiemensMCPServer.MaintenancePublisher'){throw 'Publisher assembly identity differs'}
+    $directoryPins.Check()
+    $lease=[pscustomobject]@{Assembly=$assembly;Files=$held;DirectoryPins=$directoryPins;ManifestSha256=$ExpectedSha256;Manifest=$Manifest}
+    $lease|Add-Member -MemberType ScriptMethod -Name Dispose -Value {for($i=$this.Files.Count-1;$i -ge 0;$i--){$this.Files[$i].Dispose()};$this.Files.Clear()}
+    return $lease
+}catch{for($i=$held.Count-1;$i -ge 0;$i--){$held[$i].Dispose()};throw}

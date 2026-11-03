@@ -79,6 +79,50 @@ refuses V2; omitting the new binding cannot fall back to the full-native path.
 This permits separately reviewed instance-specific evidence without broadening
 the fixed code/package allowlists or reusing another installation's approvals.
 
+## Exact immutable 142259 publication
+
+The separate [operator publisher](../MaintenancePublisher/README.md) supports only
+`26.1102.113912` package
+`00db61896b82113ba15fcbf380c4a792eccc77a58fa54da79b5954246b11814f`
+and snapshot
+`c7816768e51d834beac1a113ee89028ee77d956764318821a99dfb21819fbdba`
+to the exact `26.1103.142259` ZIP
+`c6fed4f8b67f5d8080657eb549a35f9ff56d2c749a1e6bda0544db27f476aab8`.
+It uses `siemens-native-maintenance-publication-142259-v1`, revalidates the retained
+V2/V1/native/scope/worker/retention chain and checks the actual physical
+installation, full runtime inventory, policy, approved asset bytes/times and CAS.
+The original V1/V2 entry points keep their original meaning.
+
+The new bundle binds independent source and actual mechanism reviews through
+separately supplied hashes. The actual proof retains its first deliberate
+refusal, production sixty-second wakeup and same-root fresh preparation. Its
+startup limit is twenty seconds; the background cooldown does not extend startup
+readiness. This adds no native engineering scope and does not replace historical
+native or worker evidence.
+
+Build a separately reviewed operator bundle using
+`build/Build-MaintenancePublisher.ps1 -OutputDirectory C:\packages\publisher142259`.
+Invoke its `Publish-Reviewed142259Maintenance.ps1` entry with explicit `-Package`,
+`-InstallRoot`, `-AcceptanceReceipt`, `-ExpectedSelectionSha256`,
+`-ExpectedAcceptanceSha256`, `-ExpectedSourceReviewSha256`,
+`-ExpectedActualReviewSha256`, `-PublisherManifest` and
+`-ExpectedPublisherManifestSha256`. Preserve the existing launch-write setting
+with `-AllowWrites` when the current installation requires it. Machine-specific
+receipts, hashes, paths and commands stay outside the public repository.
+
+The default command only validates; it creates no normal staging or selection.
+Use the physical installation root from its current retained installation record.
+After reviewing the concrete result, adding `-Publish` invokes the existing
+publication body under its lock and repeats full validation. There is no pilot
+fallback or full-native boolean substitution. Publisher files and their original
+ancestor directories remain leased through loading and publication.
+
+The immutable runtime and approved launcher are not rebuilt by this operator
+change. The publisher's source commit and manifest are separate provenance.
+Final publication still requires its one-root normal metadata, default automatic
+maintenance and EOF result, then coherent future provider binding. Live roots
+retain their generations; failed or uncertain final checks remain blockers.
+
 ## Original V1 contract
 
 The receipt contains these required fields:

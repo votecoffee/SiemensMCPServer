@@ -15,7 +15,7 @@ namespace SiemensMCPServer.Mcp
 {
     // Data-only installer validation. No Main, SDK, worker, TIA or ledger entry.
     // V1 deliberately supports one reviewed migration, not arbitrary native changes.
-    public static class NativeMaintenanceAcceptance
+    public static partial class NativeMaintenanceAcceptance
     {
         internal const string Format = "siemens-native-maintenance-acceptance-v1";
         internal const string BaselinePackage = "cf868c53821e1e469c1cda8e95d44f62bcbdc2f4e7b28493afab1a464efdb0fb";

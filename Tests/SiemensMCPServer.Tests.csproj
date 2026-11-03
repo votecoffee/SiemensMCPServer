@@ -35,6 +35,7 @@
     <Compile Include="../Mcp/NativeIndexWakeup.cs" Link="NativeIndexWakeup.cs" />
     <Compile Include="../Mcp/NativeIndexTrace.cs" Link="NativeIndexTrace.cs" />
     <Compile Include="../Mcp/NativeMaintenanceAcceptance.cs" Link="NativeMaintenanceAcceptance.cs" />
+    <Compile Include="../MaintenancePublisher/Exact142259Publication.cs" Link="Exact142259Publication.cs" />
     <Compile Include="../Mcp/NativeLegacyAdmissionFence.cs" Link="NativeLegacyAdmissionFence.cs" />
     <Compile Include="../Mcp/NativeLegacyWriterScope.cs" Link="NativeLegacyWriterScope.cs" />
     <Compile Include="../Mcp/ExtensionPlanStore.cs" Link="ExtensionPlanStore.cs" />
