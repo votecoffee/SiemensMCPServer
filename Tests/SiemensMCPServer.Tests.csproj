@@ -38,6 +38,7 @@
     <Compile Include="../Mcp/NativeMaintenanceAcceptance.cs" Link="NativeMaintenanceAcceptance.cs" />
     <Compile Include="../MaintenancePublisher/Exact142259Publication.cs" Link="Exact142259Publication.cs" />
     <Compile Include="../MaintenancePublisher/ExactImageCasePublication.cs" Link="ExactImageCasePublication.cs" />
+    <Compile Include="../MaintenancePublisher/ExactReferenceReadPublication.cs" Link="ExactReferenceReadPublication.cs" />
     <Compile Include="../Mcp/NativeLegacyAdmissionFence.cs" Link="NativeLegacyAdmissionFence.cs" />
     <Compile Include="../Mcp/NativeLegacyWriterScope.cs" Link="NativeLegacyWriterScope.cs" />
     <Compile Include="../Mcp/ExtensionPlanStore.cs" Link="ExtensionPlanStore.cs" />

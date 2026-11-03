@@ -21,9 +21,9 @@ namespace SiemensMCPServer.Mcp
 
         public sealed class PublicationLease : IDisposable {
             private readonly Lease current;
-            private readonly Lease historical;
+            private readonly IDisposable historical;
             public string ReportJson { get; }
-            internal PublicationLease(Lease current, Lease historical, string report) { this.current = current; this.historical = historical; ReportJson = report; }
+            internal PublicationLease(Lease current, IDisposable historical, string report) { this.current = current; this.historical = historical; ReportJson = report; }
             public void Dispose() { historical.Dispose(); current.Dispose(); }
         }
         internal static void FixedImageCasePackages(Package candidate, Package baseline) {
@@ -52,14 +52,18 @@ namespace SiemensMCPServer.Mcp
             Number(review, "focused_tests", 8); Number(review, "approved_launcher_assets_bytes_mtime_preserved", 12); Number(review, "new_actual_MCP_or_native_runs", 0); Yes(review, "normal142259_still_selected"); Yes(review, "native_transport_wakeup_shutdown_domain_sources_unchanged");
             var resource = review.GetProperty("registered_five_resource_fixture"); Yes(resource, "all98original_claims_preserved"); Yes(resource, "wrong_pid_birth_path_contract_unregistered_refused"); Yes(resource, "live_uncertain_member_barrier_preserved"); Number(resource, "apply_native_TIA_calls", 0);
         }
-        public static PublicationLease ValidateExactImageCase(string receiptPath, string packagePath, string preparedSource, string root, string expectedSelection, bool allowWrites, string expectedReceiptHash, string expectedSourceReview, string expectedFixtureProof) {
+        public static PublicationLease ValidateExactImageCase(string receiptPath, string packagePath, string preparedSource, string root, string expectedSelection, bool allowWrites, string expectedReceiptHash, string expectedSourceReview, string expectedFixtureProof)
+            => ValidateImageCaseCore(receiptPath, packagePath, preparedSource, root, expectedSelection, allowWrites, expectedReceiptHash, expectedSourceReview, expectedFixtureProof, Path.Combine(root, "launcher", "current.json"));
+        // Only the next fixed publication may validate this settled historical
+        // chain through its installation record's retained selection backup.
+        private static PublicationLease ValidateImageCaseCore(string receiptPath, string packagePath, string preparedSource, string root, string expectedSelection, bool allowWrites, string expectedReceiptHash, string expectedSourceReview, string expectedFixtureProof, string pointerPath) {
             var lease = new Lease(); Lease? historical = null;
             try {
                 byte[] raw = lease.Read(receiptPath, 2 * 1024 * 1024); Need(Hash(raw) == expectedReceiptHash, "Independent image-case bundle hash differs."); var r = Json(raw);
                 Keys(r, "format", "candidateZipSha256", "candidateSourceCommit", "baseline", "retainedPublication", "sourceReview", "fixtureProof", "delta", "newNativeSemanticsTested"); Need(Text(r, "format") == ImageCaseFormat && Digest(r, "candidateZipSha256") == ImageCasePackage && Text(r, "candidateSourceCommit") == ImageCaseCommit, "Unsupported fixed image-case adoption."); No(r, "newNativeSemanticsTested");
                 var b = r.GetProperty("baseline"); Keys(b, "package", "installation", "selectionSha256", "snapshotSha256", "policySha256", "allowWrites", "assets");
                 var m = new Model { Candidate = ReadPackage(lease, packagePath, ImageCasePackage, string.IsNullOrEmpty(preparedSource) ? null : preparedSource), Baseline = ReadPackage(lease, Text(b.GetProperty("package"), "path"), Digest(b.GetProperty("package"), "sha256")) }; FixedImageCasePackages(m.Candidate, m.Baseline);
-                root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar); string pointerPath = Path.Combine(root, "launcher", "current.json"); byte[] pointer = lease.Read(pointerPath, 4096, true);
+                root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar); byte[] pointer = lease.Read(pointerPath, 4096, true);
                 Need(expectedSelection == ImageCaseSelection && Hash(pointer) == expectedSelection && Digest(b, "selectionSha256") == expectedSelection && Digest(b, "snapshotSha256") == ImageCaseBaselineSnapshot, "Current142259 CAS preimage differs.");
                 var pd = Json(pointer); Keys(pd, "schemaVersion", "snapshotSha256"); Number(pd, "schemaVersion", 1); Need(Digest(pd, "snapshotSha256") == ImageCaseBaselineSnapshot, "Current142259 snapshot differs.");
                 byte[] snap = lease.Read(Path.Combine(root, "launcher", "snapshots", ImageCaseBaselineSnapshot + ".json"), 1024 * 1024); Need(Hash(snap) == ImageCaseBaselineSnapshot, "Current snapshot changed."); var snapshot = Json(snap);

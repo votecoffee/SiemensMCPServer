@@ -44,7 +44,8 @@ try {
     $data=[Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-Json
     $oldPublisher=$data.format -ceq 'siemens-exact142259-publisher-v1' -and $data.runtimePackageSha256 -ceq 'c6fed4f8b67f5d8080657eb549a35f9ff56d2c749a1e6bda0544db27f476aab8'
     $casePublisher=$data.format -ceq 'siemens-exact-image-case-publisher-v1' -and $data.runtimePackageSha256 -ceq '46e083adf8961ef882a3168c07c2f32d5dffaf675fdb676ddf7e411424275e0d' -and $data.runtimeSourceCommit -ceq 'f880de8cc4a58f42410753ab3503e8d9548da702'
-    if((-not $oldPublisher -and -not $casePublisher) -or $data.entry -cne 'SiemensMCPServer.MaintenancePublisher.dll'){throw 'Unsupported publisher manifest'}
+    $referencePublisher=$data.format -ceq 'siemens-exact-reference-read-publisher-v1' -and $data.runtimePackageSha256 -ceq '026db6344e096a6958d8fc9cd92acb9f2bb69efa4019f20fc295502bb34d2da4' -and $data.runtimeSourceCommit -ceq 'a04fa51bc662bc3e557e29ac84bb02b59eed952a'
+    if((-not $oldPublisher -and -not $casePublisher -and -not $referencePublisher) -or $data.entry -cne 'SiemensMCPServer.MaintenancePublisher.dll'){throw 'Unsupported publisher manifest'}
     $names=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase);$total=0L
     if(@($data.files).Count -lt 2 -or @($data.files).Count -gt 32){throw 'Publisher inventory bound'}
     foreach($row in $data.files) {

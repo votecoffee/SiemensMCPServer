@@ -1,6 +1,6 @@
 # Exact maintenance publisher
 
-This data-only .NET Framework library supports two fixed operator-side publications:
+This data-only .NET Framework library supports fixed operator-side publications:
 the retained `26.1102.113912` baseline to the immutable reviewed
 `26.1103.142259` runtime ZIP. It has no executable entry point, MCP SDK or Siemens
 API reference. Its JSON dependency matches the native launcher's pinned version.
@@ -19,6 +19,14 @@ hash. The retained TRX must show all eight checks passing, including the one
 registered mixed-case resource fixture and negative identity/barrier cases.
 Earlier failed fixture receipts remain failures. Publication requires the
 separate `-Publish` switch and uses the unchanged publication body.
+
+The reference-read gate supports only settled `26.1103.160728` to exact
+`26.1103.164025`. Build its bundle with `-ReferenceRead` and use
+`Publish-ReviewedReferenceReadMaintenance.ps1`. The source-review and fixture
+hashes bind the exact candidate and final reference-heavy TRX. All earlier
+acceptance layers, approved launcher assets and current pointer checks remain
+required. The pure-component timing is not installed-runtime acceptance; final
+normal-route verification remains separate. The publication body is unchanged.
 
 Use Windows PowerShell5.1 for the operator entry. Its host guard avoids JSON
 assembly conflicts with PowerShell Core; it does not change any installed runtime.
