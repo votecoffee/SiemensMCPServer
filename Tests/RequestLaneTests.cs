@@ -11,6 +11,28 @@ using Xunit;
 
 public sealed class RequestLaneTests
 {
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference[] CompleteLargeRequest(RequestLane lane)
+    {
+        var input = new byte[16 * 1024 * 1024];
+        var output = new byte[16 * 1024 * 1024];
+        var references = new[] { new WeakReference(input), new WeakReference(output) };
+        var task = lane.Enqueue(() => { GC.KeepAlive(input); return output; }, default, "large payload");
+        Assert.Same(output, task.GetAwaiter().GetResult());
+        return references;
+    }
+    [Fact] public async Task IdleLaneReleasesTheLastArgumentsAndResponseWithoutAnotherRequest()
+    {
+        using var lane = new RequestLane("idle-memory", 1, 4);
+        var references = CompleteLargeRequest(lane);
+        bool released = SpinWait.SpinUntil(() => {
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            return references.All(reference => !reference.IsAlive);
+        }, TimeSpan.FromSeconds(3));
+        Assert.True(released, "The idle lane retained its last request arguments or response.");
+        Assert.Equal(42, await lane.Enqueue(() => 42, default, "still connected"));
+        Assert.Equal(2, Count(lane, "completed"));
+    }
     [Fact] public async Task ObservedStagesStayWithTheirRequestAndTerminalHistoryIsBounded()
     {
         using var lane = new RequestLane("stage-test", 1, 100);

@@ -17,10 +17,11 @@ public sealed class ResourceOwnershipTests
     {
         internal readonly Dictionary<int, ResourceIdentity> Processes = new();
         internal Action? Capturing;
+        internal readonly HashSet<int> Unknown = new();
         internal Driver() => Add(Process.GetCurrentProcess().Id, "100", @"c:\fixture\supervisor.exe");
         internal void Add(int pid = 100001, string created = "200", string executable = @"c:\fixture\worker.exe") => Processes[pid] = new ResourceIdentity { HostId = new string('f', 64), Pid = pid, Created = created, Executable = executable };
         public ResourceIdentity Capture(int pid) { Capturing?.Invoke(); return Processes[pid]; }
-        public string State(ResourceIdentity identity) => !Processes.TryGetValue(identity.Pid, out var current) ? "absent" : current.Same(identity) ? "alive" : "different";
+        public string State(ResourceIdentity identity) => Unknown.Contains(identity.Pid) ? "unknown" : !Processes.TryGetValue(identity.Pid, out var current) ? "absent" : current.Same(identity) ? "alive" : "different";
     }
     private sealed class Scratch : IDisposable
     {
@@ -63,6 +64,34 @@ public sealed class ResourceOwnershipTests
         Assert.Equal("released", temp.Read(id).GetProperty("state").GetString());
         Assert.True(driver.Processes.ContainsKey(100001));
         Assert.Equal(JsonValueKind.Null, temp.Read(id).GetProperty("receipt").ValueKind);
+    }
+    [Theory]
+    [InlineData("alive", "uncertain")]
+    [InlineData("unknown", "uncertain")]
+    [InlineData("absent", "terminated")]
+    [InlineData("different", "terminated")]
+    public void OriginalWorkerExitDoesNotReleaseALiveOrUnknownPrivateMember(string memberState, string expected)
+    {
+        using var temp = new Scratch(); var driver = new Driver(); driver.Add(); driver.Add(pid: 100002);
+        var store = new ResourceOwnership(temp.Root, driver); string id = store.Begin("Private worker tree"); store.Bind(id, 100001);
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+        var record = JsonSerializer.Deserialize<ResourceRecord>(File.ReadAllBytes(temp.FilePath(id)), options)!;
+        record.Members = new[] { driver.Processes[100002] };
+        File.WriteAllBytes(temp.FilePath(id), JsonSerializer.SerializeToUtf8Bytes(record, options));
+        string request = store.BeginCleanup(id); driver.Processes.Remove(100001);
+        if (memberState == "unknown") driver.Unknown.Add(100002);
+        if (memberState == "absent") driver.Processes.Remove(100002);
+        if (memberState == "different") driver.Add(pid: 100002, created: "201");
+        store.CompleteCleanup(id, request, confirmedExited: true);
+        var after = temp.Read(id);
+        Assert.Equal(expected, after.GetProperty("state").GetString());
+        Assert.Equal(request, after.GetProperty("receipt").GetProperty("request_id").GetString());
+        if (expected == "uncertain") {
+            Assert.Equal(JsonValueKind.String, after.GetProperty("recovery_barrier").ValueKind);
+            byte[] original = File.ReadAllBytes(temp.FilePath(id));
+            Assert.Throws<InvalidOperationException>(() => store.BeginCleanup(id));
+            Assert.Equal(original, File.ReadAllBytes(temp.FilePath(id)));
+        }
     }
     [Fact] public void UncertainCleanupKeepsBarrierAndRejectsAutomaticRetry()
     {

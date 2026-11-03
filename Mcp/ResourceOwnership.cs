@@ -324,8 +324,9 @@ namespace SiemensMCPServer.Mcp
                 if (record.Receipt?.RequestId != request || record.Receipt.Outcome != "dispatching") throw new InvalidOperationException("Cleanup receipt mismatch; no retry is permitted.");
                 // The app retains the original Process handle until this call. The
                 // driver's absent/different check alone never authorizes a kill.
-                bool gone = confirmedExited || (record.Process != null && new[] { "absent", "different" }.Contains(driver.State(record.Process)));
-                record.Receipt.Outcome = gone ? "terminated" : "uncertain"; record.Receipt.Message = gone ? "Original private worker process handle confirmed exit." : "Worker exit is unverified; inspect the original cleanup receipt.";
+                bool departed(ResourceIdentity identity) => new[] { "absent", "different" }.Contains(driver.State(identity));
+                bool gone = (confirmedExited || (record.Process != null && departed(record.Process))) && record.Members.All(departed);
+                record.Receipt.Outcome = gone ? "terminated" : "uncertain"; record.Receipt.Message = gone ? "Original private worker exited and all recorded private members have departed." : "Worker or member departure is unverified; inspect the original cleanup receipt.";
                 record.State = gone ? "terminated" : "uncertain"; if (!gone) record.RecoveryBarrier = "Private worker teardown needs independent inspection; no automatic retry.";
                 record.UpdatedAt = Now(); Write(record); return true;
             });

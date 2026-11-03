@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Json;
+using System.Runtime.CompilerServices;
 
 namespace SiemensMCPServer.Mcp
 {
@@ -90,35 +91,41 @@ namespace SiemensMCPServer.Mcp
         private void Loop()
         {
             try {
-                while (true) {
-                    Item item; CancellationTokenRegistration registration; bool skip;
-                    lock (sync) {
-                        while (pending.Count == 0 && !stopping) Monitor.Wait(sync);
-                        if (pending.Count == 0 && stopping) return;
-                        item = pending.First!.Value; pending.RemoveFirst(); item.Node = null;
-                        registration = item.Registration; item.Registration = default;
-                        skip = item.Token.IsCancellationRequested;
-                        if (skip) { item.State = "cancelled"; cancelled++; Stage(item, "cancelled-before-dispatch"); Finish(item); }
-                        else { item.State = "running"; item.Started = DateTime.UtcNow; running.Add(item.Id, item); Stage(item, "dispatched"); }
-                    }
-                    registration.Dispose();
-                    if (skip) { item.Completion.TrySetCanceled(); continue; }
-                    try {
-                        object result = item.Run();
-                        lock (sync) { running.Remove(item.Id); item.State = "completed"; completed++; Stage(item, "returned"); Finish(item); }
-                        item.Completion.TrySetResult(result);
-                    } catch (OperationCanceledException) {
-                        lock (sync) { running.Remove(item.Id); item.State = "cancelled-after-dispatch"; cancelled++; Stage(item, "cancelled-after-dispatch-outcome-unknown"); Finish(item); }
-                        item.Completion.TrySetCanceled();
-                    } catch (Exception ex) {
-                        lock (sync) { running.Remove(item.Id); item.State = "failed"; failed++; Stage(item, "failed-inspect-native-evidence"); Finish(item); }
-                        item.Completion.TrySetException(ex);
-                    }
-                }
+                while (ProcessNext()) { }
             } finally {
                 try { cleanup?.Invoke(); }
                 catch (Exception ex) { lock (sync) cleanupFailure = ex; }
             }
+        }
+        // Return before waiting for another request. A long-lived loop frame can
+        // otherwise root the previous callback, arguments, task and response.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool ProcessNext()
+        {
+            Item item; CancellationTokenRegistration registration; bool skip;
+            lock (sync) {
+                while (pending.Count == 0 && !stopping) Monitor.Wait(sync);
+                if (pending.Count == 0 && stopping) return false;
+                item = pending.First!.Value; pending.RemoveFirst(); item.Node = null;
+                registration = item.Registration; item.Registration = default;
+                skip = item.Token.IsCancellationRequested;
+                if (skip) { item.State = "cancelled"; cancelled++; Stage(item, "cancelled-before-dispatch"); Finish(item); }
+                else { item.State = "running"; item.Started = DateTime.UtcNow; running.Add(item.Id, item); Stage(item, "dispatched"); }
+            }
+            registration.Dispose();
+            if (skip) { item.Completion.TrySetCanceled(); return true; }
+            try {
+                object result = item.Run();
+                lock (sync) { running.Remove(item.Id); item.State = "completed"; completed++; Stage(item, "returned"); Finish(item); }
+                item.Completion.TrySetResult(result);
+            } catch (OperationCanceledException) {
+                lock (sync) { running.Remove(item.Id); item.State = "cancelled-after-dispatch"; cancelled++; Stage(item, "cancelled-after-dispatch-outcome-unknown"); Finish(item); }
+                item.Completion.TrySetCanceled();
+            } catch (Exception ex) {
+                lock (sync) { running.Remove(item.Id); item.State = "failed"; failed++; Stage(item, "failed-inspect-native-evidence"); Finish(item); }
+                item.Completion.TrySetException(ex);
+            }
+            return true;
         }
         public object Snapshot()
         {

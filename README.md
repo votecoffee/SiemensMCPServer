@@ -49,6 +49,8 @@ Native retention compares Windows process-image paths without regard to capitali
 
 Reference scans overlap enumeration and file reads through two bounded lanes while preserving full hashes, text checks, ordered decisions and the existing scan deadline.
 
+Completed request payloads are released while the connection stays idle. Private worker cleanup requires every recorded member to have departed; live or unqueryable members retain the original cleanup receipt and recovery barrier. These lifecycle source checks do not establish installation or native engineering acceptance.
+
 The [scoped maintenance validator](docs/NATIVE-MAINTENANCE-ACCEPTANCE.md) recognizes an exact reviewed retention follow-up while retaining the original native acceptance chain. The follow-up still requires its own candidate metadata and automatic-retention proof plus independent review before installation.
 
 The separate [exact maintenance publisher](MaintenancePublisher/README.md) validates fixed transitions through `142259`, the `160728` image-case repair and the `164025` bounded reference reader. Its operator manifest, exact approvals, retained proof chain and current installation preimage must match; publication and final normal-route verification remain separate.
