@@ -95,7 +95,7 @@ namespace SiemensMCPServer.Mcp
             using var identity = WindowsIdentity.GetCurrent();
             sid = identity.User?.Value ?? throw new IOException("Current admission user is unknown.");
         }
-        internal static string Key(IndexOwner o) => o.Pid + ":" + o.CreationFileTime + ":" + o.Image;
+        internal static string Key(IndexOwner o) => o.Pid + ":" + o.CreationFileTime + ":" + (NativeIndexWindows.CanonicalImage(o.Image)?.ToUpperInvariant() ?? "invalid:" + o.Image);
         internal bool Covers(IndexClaim c) {
             string key = c.Generation + ":" + c.SnapshotSha256 + ":" + c.Version + ":" + Key(c.Owner);
             if (observed.TryGetValue(key, out bool known)) return known;
@@ -116,7 +116,7 @@ namespace SiemensMCPServer.Mcp
         internal NativeLegacyCodeLease(string root, IndexClaim claim) {
             try {
                 string expectedBackend = NativeLegacyWriterScope.BackendFor(claim.Version, claim.SnapshotSha256);
-                if (claim.Owner.Image != Path.Combine(root, "SiemensMCPServer.NativeLauncher.exe")) throw new IOException("Unreviewed legacy writer identity.");
+                if (!NativeIndexWindows.SameImage(claim.Owner.Image, Path.Combine(root, "SiemensMCPServer.NativeLauncher.exe"))) throw new IOException("Unreviewed legacy writer identity.");
                 foreach (var asset in new[] {
                     new { name = "SiemensMCPServer.NativeLauncher.exe", hash = "a425ebb94daa3ec15a9ceb5b2ca12d9c21515839a74c357b342be44dcd31af2a" },
                     new { name = "SiemensMCPServer.NativeLauncher.exe.config", hash = "283e6f83ce4f4e55dd389f599bb235795b087dc71a28976ef9d7df4e8e26cdb2" }

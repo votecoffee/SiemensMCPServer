@@ -44,6 +44,21 @@ namespace SiemensMCPServer.Mcp
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool ProcessIdToSessionId(uint pid, out uint session);
         [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
         [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(IntPtr token, int kind, IntPtr buffer, uint length, out uint needed);
+        // Windows image spelling is not an ownership discriminator. Preserve
+        // PID/birth and original evidence; compare only fully rooted canonical
+        // image paths with the Windows ordinal case-insensitive rule.
+        internal static string? CanonicalImage(string image) {
+            try {
+                if (string.IsNullOrWhiteSpace(image)) return null;
+                string root = Path.GetPathRoot(image);
+                if (string.IsNullOrEmpty(root) || root.Length < 3) return null;
+                return Path.GetFullPath(image);
+            } catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException) { return null; }
+        }
+        internal static bool SameImage(string left, string right) {
+            string? a = CanonicalImage(left), b = CanonicalImage(right);
+            return a != null && b != null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
         internal static LegacyWriterObservation? QueryScope(IndexOwner owner) {
             IntPtr process = OpenProcess(0x101000, false, (uint)owner.Pid);
             if (process == IntPtr.Zero) return null;
@@ -52,7 +67,7 @@ namespace SiemensMCPServer.Mcp
                 if (!long.TryParse(owner.CreationFileTime, out long expected)) return null;
                 if (created != expected) return new LegacyWriterObservation { Complete = true, Present = true, CreationLowerBound = created, PrecisionTicks = 1 };
                 var image = new StringBuilder(32768); uint size = (uint)image.Capacity;
-                if (!QueryFullProcessImageName(process, 0, image, ref size) || image.ToString() != owner.Image || !ProcessIdToSessionId((uint)owner.Pid, out uint session)) return null;
+                if (!QueryFullProcessImageName(process, 0, image, ref size) || !SameImage(image.ToString(), owner.Image) || !ProcessIdToSessionId((uint)owner.Pid, out uint session)) return null;
                 if (!OpenProcessToken(process, 8, out var token)) return null; // TOKEN_QUERY only
                 try {
                     GetTokenInformation(token, 1, IntPtr.Zero, 0, out uint needed);
@@ -72,7 +87,7 @@ namespace SiemensMCPServer.Mcp
                 if ((File.Exists(p) || Directory.Exists(p)) && (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked index path refused.");
         }
         internal static string OwnerState(IndexOwner owner) {
-            if (owner.Pid < 1 || !long.TryParse(owner.CreationFileTime, out long expected) || expected <= 0 || !Path.IsPathRooted(owner.Image)) return "unknown";
+            if (owner.Pid < 1 || !long.TryParse(owner.CreationFileTime, out long expected) || expected <= 0 || CanonicalImage(owner.Image) == null) return "unknown";
             IntPtr h = OpenProcess(0x101000, false, (uint)owner.Pid);
             if (h == IntPtr.Zero) { int error = Marshal.GetLastWin32Error(); return error == 87 || error == 1168 ? "absent" : "unknown"; }
             try {
@@ -80,7 +95,7 @@ namespace SiemensMCPServer.Mcp
                 if (created != expected) return "different";
                 var image = new StringBuilder(32768); uint size = (uint)image.Capacity;
                 if (!QueryFullProcessImageName(h, 0, image, ref size)) return "unknown";
-                return image.ToString() == owner.Image && WaitForSingleObject(h, 0) == 258 ? "live" : "unknown";
+                return SameImage(image.ToString(), owner.Image) && WaitForSingleObject(h, 0) == 258 ? "live" : "unknown";
             } finally { CloseHandle(h); }
         }
         internal sealed class Snapshot

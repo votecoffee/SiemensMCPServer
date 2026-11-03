@@ -41,6 +41,12 @@ claim preimages under the exclusive fence, both exact launcher mutex spellings
 and existing resource-ledger byte zero. Preflight refuses after500ms, and moves
 stop after one second. There is no automatic retry of a partial batch.
 
+Windows process-image comparisons use fully rooted canonical paths with ordinal
+case-insensitive matching. PID and creation time still must match exactly;
+different paths, unregistered owners and uncertain live resource members retain
+their existing refusal behavior. Original records are never rewritten to change
+their spelling, ownership or outcome.
+
 Automatic retention acquires the reference exclusion and all sixteen legacy
 admission leases before its one complete preparation. It hashes every reference,
 including typed lifecycle files, selects only proven-dead unreferenced claims,

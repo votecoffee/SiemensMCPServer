@@ -22,7 +22,7 @@ namespace SiemensMCPServer.Mcp
         private string EpochPath => Path.Combine(Root, "state", "index-reference.epoch");
         internal static void Configure(int reserve) {
             var own = IndexOwner.Current();
-            if (Path.GetFileName(own.Image) != "SiemensMCPServer.NativeLauncher.exe") return;
+            if (!string.Equals(Path.GetFileName(own.Image), "SiemensMCPServer.NativeLauncher.exe", StringComparison.OrdinalIgnoreCase)) return;
             var fence = new NativeReferenceFence(Path.GetDirectoryName(own.Image)!);
             fence.owner = own; fence.reserve = reserve; Current = fence;
             try { fence.Register(); }

@@ -94,7 +94,7 @@ namespace SiemensMCPServer.Mcp
             string path = Path.Combine(root, "state", "index-participants", owner.Pid + "-" + owner.CreationFileTime + ".json");
             if (!File.Exists(path)) return false;
             var p = Decode<IndexParticipant>(Read(path, 4096, out _, directories));
-            return p.Format == "siemens-index-participant-v1" && p.Contract == "execution-reference-fence-v1" && p.Owner.Pid == owner.Pid && p.Owner.CreationFileTime == owner.CreationFileTime && p.Owner.Image == owner.Image && p.Reserve >= 1 && p.Reserve <= 64;
+            return p.Format == "siemens-index-participant-v1" && p.Contract == "execution-reference-fence-v1" && p.Owner.Pid == owner.Pid && p.Owner.CreationFileTime == owner.CreationFileTime && NativeIndexWindows.SameImage(p.Owner.Image, owner.Image) && p.Reserve >= 1 && p.Reserve <= 64;
         }
         private static bool Gone(string state) => state == "absent" || state == "different";
         internal static bool MemberCanWrite(string ownership, string state, bool barrier, string? receipt)
@@ -159,7 +159,7 @@ namespace SiemensMCPServer.Mcp
                     if (details.ValueKind != JsonValueKind.Object || !details.EnumerateObject().Select(p => p.Name).OrderBy(p => p).SequenceEqual(names.OrderBy(p => p))) throw new InvalidDataException("Lifecycle lifetime schema mismatch.");
                     var own = Decode<IndexOwner>(Encoding.UTF8.GetBytes(details.GetProperty("root").GetRawText()));
                     var parent = Decode<IndexOwner>(Encoding.UTF8.GetBytes(details.GetProperty("parent").GetRawText()));
-                    if (own.Pid != owner.Pid || own.CreationFileTime != owner.CreationFileTime || own.Image != owner.Image || parent.Pid < 1 || !long.TryParse(parent.CreationFileTime, out _) || !Path.IsPathRooted(parent.Image) || details.GetProperty("maximumSessions").GetInt32() < 1 || details.GetProperty("maximumSessions").GetInt32() > 64 || details.GetProperty("drainSeconds").GetInt32() < 1 || details.GetProperty("drainSeconds").GetInt32() > 600 || details.GetProperty("parentRights").GetString() != "query-limited-and-synchronize") throw new InvalidDataException("Lifecycle parent identity mismatch.");
+                    if (own.Pid != owner.Pid || own.CreationFileTime != owner.CreationFileTime || !NativeIndexWindows.SameImage(own.Image, owner.Image) || parent.Pid < 1 || !long.TryParse(parent.CreationFileTime, out _) || !Path.IsPathRooted(parent.Image) || details.GetProperty("maximumSessions").GetInt32() < 1 || details.GetProperty("maximumSessions").GetInt32() > 64 || details.GetProperty("drainSeconds").GetInt32() < 1 || details.GetProperty("drainSeconds").GetInt32() > 600 || details.GetProperty("parentRights").GetString() != "query-limited-and-synchronize") throw new InvalidDataException("Lifecycle parent identity mismatch.");
                 }
                 else if (fields.Length == 0 ? details.ValueKind != JsonValueKind.Null : details.ValueKind != JsonValueKind.Object || !details.EnumerateObject().Select(p => p.Name).OrderBy(p => p).SequenceEqual(fields.OrderBy(p => p))) throw new InvalidDataException("Unknown lifecycle details.");
                 if (fields.Contains("code") && !details.GetProperty("code").TryGetInt32(out _)) throw new InvalidDataException("Invalid lifecycle code.");

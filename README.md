@@ -45,6 +45,8 @@ The server does not provide device download, runtime control, watch or force ope
 
 Routine native updates preserve the small launcher executable so its Siemens Openness approval can remain valid. New candidates package bundled features and guidance as hash-pinned archives, expand workers after execution admission and retain payload read leases. Concurrent cold startup acceptance remains pending; see the [native launcher design and approval behavior](docs/NATIVE-LAUNCHER.md).
 
+Native retention compares Windows process-image paths without regard to capitalization while retaining exact PID/creation-time checks and resource uncertainty barriers. See [native lifecycle and retention](docs/NATIVE-INDEX-RETENTION.md).
+
 The [scoped maintenance validator](docs/NATIVE-MAINTENANCE-ACCEPTANCE.md) recognizes an exact reviewed retention follow-up while retaining the original native acceptance chain. The follow-up still requires its own candidate metadata and automatic-retention proof plus independent review before installation.
 
 The separate [exact maintenance publisher](MaintenancePublisher/README.md) validates the fixed `113912` to immutable `142259` transition without rebuilding the tested runtime. Its operator manifest, source/actual approvals and current installation preimage must match; publication and final normal-route verification remain separate.
