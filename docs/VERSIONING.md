@@ -1,12 +1,12 @@
 # Application timestamp versions
 
-The latest fixed generated checkpoint is **26.1102.091119**, stamped in **America/New_York** from `2026-11-02T14:11:19Z`, for the bounded maintenance scan and diagnostic candidate; installed native acceptance remains separate. New artifacts built from those generated properties share the display/package/bounded .NET identity; existing accepted installations and previously tested package bytes keep their earlier versions. Documentation/source-only checks do not install, activate or restamp a release. SDK, protocol, validation-rule and independently reviewed framework dependency versions remain separate. The small stable launcher has its own fixed ABI version, independent of the selected app release.
+The latest fixed generated checkpoint is **26.1103.140624**, stamped in **America/New_York** from `2026-11-03T19:06:24Z`, for the single-preparation automatic retention candidate; installed native acceptance remains separate. New artifacts built from those generated properties share the display/package/bounded .NET identity; existing accepted installations and previously tested package bytes keep their earlier versions. Documentation/source-only checks do not install, activate or restamp a release. SDK, protocol, validation-rule and independently reviewed framework dependency versions remain separate. The small stable launcher has its own fixed ABI version, independent of the selected app release.
 
 | Identity | Current value | Rule |
 | --- | --- | --- |
-| Human/Product/Informational/MCP display | `26.1102.091119` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
-| Plugin/cache/package | `26.1102.91119` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
-| .NET Assembly/File | `26.1102.911.19` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
+| Human/Product/Informational/MCP display | `26.1103.140624` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
+| Plugin/cache/package | `26.1103.140624` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
+| .NET Assembly/File | `26.1103.1406.24` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
 
 For example, display `26.0103.000507` has package identity `26.103.507` and assembly/file identity `26.103.5.7`. Midnight `00.0101.000000` maps to `0.101.0` / `0.101.0.0`. Calendar dates, leap years and clock ranges are validated. Comparisons normalize numeric components instead of comparing padded strings. The final `.NET` field retains seconds, so no second-level release information is lost. The six-digit clock is never used directly as a 16-bit assembly/file field.
 
