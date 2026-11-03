@@ -12,7 +12,7 @@ namespace SiemensMCPServer.Mcp
         private static int maximum, processes, memory, metadataMemory;
         private static string prefix = "";
         private static Slot? slot;
-        private static IDisposable? referenceWriter;
+        private static readonly NativeReferenceAdmission references = new NativeReferenceAdmission();
         internal static void Configure(int max, int processLimit, int memoryMiB, int metadataMiB, string? testPrefix = null)
         {
             lock (sync) {
@@ -31,15 +31,16 @@ namespace SiemensMCPServer.Mcp
                 if (maximum == 0) return; // separate model harness has no OS budget
                 if (slot != null) {
                     if (!slot.Active) throw new InvalidOperationException("Previous execution release is unconfirmed. End this root after inspecting its evidence; no work dispatched.");
+                    references.Enter(() => NativeReferenceFence.Current?.Writer());
                     return;
                 }
-                var writer = NativeReferenceFence.Current?.Writer();
+                references.Enter(() => NativeReferenceFence.Current?.Writer());
                 Slot? candidate = null;
                 try {
                     candidate = new Slot(prefix, maximum); slot = candidate;
-                    OwnedWorkerJob.Configure(processes, memory); referenceWriter = writer;
+                    OwnedWorkerJob.Configure(processes, memory);
                 }
-                catch { candidate?.Dispose(); slot = null; writer?.Dispose(); throw; }
+                catch { candidate?.Dispose(); slot = null; references.Drain(true); throw; }
                 Console.Error.WriteLine("Siemens native work admitted: slot=" + slot.Index + "; processes=" + processes + "; memoryMiB=" + memory);
             }
         }
@@ -47,9 +48,10 @@ namespace SiemensMCPServer.Mcp
         {
             lock (sync) {
                 if (slot == null) return true;
-                if (!OwnedWorkerJob.TryMetadataBudget(metadataMemory)) return false;
+                bool restored = OwnedWorkerJob.TryMetadataBudget(metadataMemory, out bool workersGone);
+                references.Drain(workersGone);
+                if (!restored) return false;
                 slot.Dispose(); slot = null;
-                referenceWriter?.Dispose(); referenceWriter = null;
                 Console.Error.WriteLine("Siemens native work released after explicit detach; discovery budget restored.");
                 return true;
             }
@@ -58,7 +60,8 @@ namespace SiemensMCPServer.Mcp
         {
             lock (sync) return new { active = slot?.Active == true, releasePending = slot != null && !slot.Active, slot = slot?.Index, maximumWorkspaces = maximum,
                 metadataMemoryMiB = metadataMemory, executionMemoryMiB = memory, executionProcesses = processes,
-                release = "Explicit tia_detach drains workers before releasing execution. Retained memory may keep the work budget until EOF; peers are never stopped." };
+                referenceWriterHeld = references.Held, memoryOnlyHold = slot?.Active == true && references.Drained,
+                release = "Explicit tia_detach drains workers. Retained root memory may keep its charged budget until EOF, but confirmed drained execution releases the reference fence. New work reacquires it before dispatch; peers are never stopped." };
         }
         private sealed class Slot : IDisposable
         {

@@ -74,14 +74,16 @@ namespace SiemensMCPServer.Mcp
             }
         }
 
-        internal static bool TryMetadataBudget(int memoryMiB)
+        internal static bool TryMetadataBudget(int memoryMiB, out bool allPrivateWorkersGone)
         {
+            allPrivateWorkersGone = false;
             // Native/worker callers must be drained before this method. Leave
             // execution admitted if the root still retains substantial memory;
             // never force the limit below observed committed memory.
             if (!QueryInformationJobObject(job, 1, out Accounting current, (uint)Marshal.SizeOf<Accounting>(), IntPtr.Zero))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot confirm this root's remaining Job members.");
             if (current.ActiveProcesses != 1) return false;
+            allPrivateWorkersGone = true;
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             using (var process = Process.GetCurrentProcess())
                 if (process.PrivateMemorySize64 > ((long)memoryMiB - 16) * 1024 * 1024) return false;
