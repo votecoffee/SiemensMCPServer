@@ -1,6 +1,6 @@
 # Application timestamp versions
 
-The latest fixed generated checkpoint is **26.1103.142259**, stamped in **America/New_York** from `2026-11-03T19:22:59Z`, for the single-preparation automatic retention, finite wakeup and joined-drain candidate; installed native acceptance remains separate. New artifacts built from those generated properties share the display/package/bounded .NET identity; existing accepted installations and previously tested package bytes keep their earlier versions. Documentation/source-only checks do not install, activate or restamp a release. SDK, protocol, validation-rule and independently reviewed framework dependency versions remain separate. The small stable launcher has its own fixed ABI version, independent of the selected app release.
+The latest fixed generated checkpoint is **26.1103.160728**, stamped in **America/New_York** from `2026-11-03T21:07:28Z`, for the Windows process-image capitalization repair. Its focused registered-resource checks passed; installed acceptance and final normal-route verification remain separate. The prior immutable **26.1103.142259** transport, automatic wakeup and EOF evidence remains attributed to that package. New artifacts share the generated display/package/bounded .NET identity. SDK, protocol, validation-rule and independently reviewed framework dependency versions remain separate. The stable launcher keeps its fixed ABI and approved executable identity.
 
 | Identity | Current value | Rule |
 | --- | --- | --- |
