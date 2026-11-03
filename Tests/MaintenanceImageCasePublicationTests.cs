@@ -40,4 +40,16 @@ public class MaintenanceImageCasePublicationTests
         Gate.FixedImageCasePackages(candidate, baseline); candidate.Hash = Gate.PublicationPackage; Assert.Throws<InvalidDataException>(() => Gate.FixedImageCasePackages(candidate, baseline));
         candidate.Hash = Gate.ImageCasePackage; baseline.Hash = Gate.PublicationBaseline; Assert.Throws<InvalidDataException>(() => Gate.FixedImageCasePackages(candidate, baseline));
     }
+    [Theory]
+    [InlineData("")][InlineData("pending")][InlineData("trx")][InlineData("native")][InlineData("barrier")]
+    public void IndependentReviewMustBindTheExactTrxAndPreservedBarriers(string change) {
+        var f = Fixture(); var review = JsonNode.Parse(JsonSerializer.Serialize(new { status = "CASE_IDENTITY160728_EXACT_SOURCE_PACKAGE_AND_EIGHT_FOCUSED_CONTROLS_ACCEPTED", source = Gate.ImageCaseCommit, zip_sha256 = Gate.ImageCasePackage, focused_TRX_sha256 = Gate.Hash(f.trx), focused_tests = 8, approved_launcher_assets_bytes_mtime_preserved = 12, new_actual_MCP_or_native_runs = 0, normal142259_still_selected = true, native_transport_wakeup_shutdown_domain_sources_unchanged = true,
+            registered_five_resource_fixture = new { all98original_claims_preserved = true, wrong_pid_birth_path_contract_unregistered_refused = true, live_uncertain_member_barrier_preserved = true, apply_native_TIA_calls = 0 } }))!;
+        if (change == "pending") review["status"] = "pending";
+        if (change == "trx") review["focused_TRX_sha256"] = new string('0', 64);
+        if (change == "native") review["new_actual_MCP_or_native_runs"] = 1;
+        if (change == "barrier") review["registered_five_resource_fixture"]!["live_uncertain_member_barrier_preserved"] = false;
+        var parsed = Gate.Json(Encoding.UTF8.GetBytes(review.ToJsonString()));
+        if (change == "") Gate.CheckImageCaseReview(parsed, f.proof); else Assert.Throws<InvalidDataException>(() => Gate.CheckImageCaseReview(parsed, f.proof));
+    }
 }
