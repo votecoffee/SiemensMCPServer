@@ -31,6 +31,15 @@ normal-route verification remains separate. The publication body is unchanged.
 Use Windows PowerShell5.1 for the operator entry. Its host guard avoids JSON
 assembly conflicts with PowerShell Core; it does not change any installed runtime.
 
+The idle-lifecycle gate supports only settled `26.1103.164025` to exact
+`26.1103.181203`. Build with `-IdleLifecycle` and use
+`Publish-ReviewedIdleLifecycleMaintenance.ps1`. It binds the independent source
+review, complete source delta, 31 focused checks, retained failing baseline,
+before/after .NET Framework memory probes and one private useful-read/drain/EOF
+receipt. It retains the full earlier acceptance chain and current installation
+checks. The approved launcher and publication body are unchanged; no new native
+engineering capability is accepted by this transition.
+
 The library links the original V1/V2 validator and adds the exact publication
 checks through a partial class. Original checks and historical proof roles remain
 required. It does not replace or rebuild the tested runtime. The operator bundle

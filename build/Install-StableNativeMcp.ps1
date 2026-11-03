@@ -35,17 +35,19 @@ try {
     $root=[IO.Path]::GetFullPath($InstallRoot).TrimEnd('\');Assert-Ordinary $root
     if($PilotOnly -and (-not $PSBoundParameters.ContainsKey('InstallRoot') -or $root -eq (Join-Path $env:USERPROFILE 'AppData\Local\SiemensMCPServer\StandaloneNativeMcp'))){throw 'A pilot requires a distinct explicit private root'}
     $zipHash=Get-Digest ((Resolve-Path -LiteralPath $Package).Path)
-    $maintenance=$false;$maintenanceV2=$false;$maintenance142259=$false;$maintenanceImageCase=$false;$maintenanceReferenceRead=$false
+    $maintenance=$false;$maintenanceV2=$false;$maintenance142259=$false;$maintenanceImageCase=$false;$maintenanceReferenceRead=$false;$maintenanceIdleLifecycle=$false
     if(-not $PilotOnly) {
         if(-not $AcceptanceReceipt){throw 'Exact-package native acceptance receipt is required'}
         $accepted=Get-Content -LiteralPath $AcceptanceReceipt -Raw -Encoding UTF8|ConvertFrom-Json
-        if($accepted.format -ceq 'siemens-native-maintenance-acceptance-v1' -or $accepted.format -ceq 'siemens-native-maintenance-acceptance-v2' -or $accepted.format -ceq 'siemens-native-maintenance-publication-142259-v1' -or $accepted.format -ceq 'siemens-native-maintenance-publication-image-case-v1' -or $accepted.format -ceq 'siemens-native-maintenance-publication-reference-read-v1') {
+        if($accepted.format -ceq 'siemens-native-maintenance-acceptance-v1' -or $accepted.format -ceq 'siemens-native-maintenance-acceptance-v2' -or $accepted.format -ceq 'siemens-native-maintenance-publication-142259-v1' -or $accepted.format -ceq 'siemens-native-maintenance-publication-image-case-v1' -or $accepted.format -ceq 'siemens-native-maintenance-publication-reference-read-v1' -or $accepted.format -ceq 'siemens-native-maintenance-publication-idle-lifecycle-v1') {
             if(-not $ExpectedSelectionSha256){throw 'Maintenance adoption requires an exact normal selection preimage'}
             $maintenance=$true
             $maintenanceV2=$accepted.format -ceq 'siemens-native-maintenance-acceptance-v2'
             $maintenance142259=$accepted.format -ceq 'siemens-native-maintenance-publication-142259-v1'
             $maintenanceImageCase=$accepted.format -ceq 'siemens-native-maintenance-publication-image-case-v1'
             $maintenanceReferenceRead=$accepted.format -ceq 'siemens-native-maintenance-publication-reference-read-v1'
+            $maintenanceIdleLifecycle=$accepted.format -ceq 'siemens-native-maintenance-publication-idle-lifecycle-v1'
+            if($maintenanceIdleLifecycle -and ($zipHash -cne '1e8de29caa22631ce66c45c01ba02f125939f335e6a770049a8af227676459b2' -or $ExpectedAcceptanceSha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-Digest $AcceptanceReceipt) -cne $ExpectedAcceptanceSha256)){throw 'Idle lifecycle publication requires the exact181203 bundle'}
             if($maintenanceReferenceRead -and ($zipHash -cne '026db6344e096a6958d8fc9cd92acb9f2bb69efa4019f20fc295502bb34d2da4' -or $ExpectedAcceptanceSha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-Digest $AcceptanceReceipt) -cne $ExpectedAcceptanceSha256)){throw 'Reference-read publication requires the exact164025 bundle'}
             if($maintenanceImageCase -and ($zipHash -cne '46e083adf8961ef882a3168c07c2f32d5dffaf675fdb676ddf7e411424275e0d' -or $ExpectedAcceptanceSha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-Digest $AcceptanceReceipt) -cne $ExpectedAcceptanceSha256)){throw 'Image-case publication requires the exact160728 bundle'}
             if($maintenance142259 -and ($zipHash -cne 'c6fed4f8b67f5d8080657eb549a35f9ff56d2c749a1e6bda0544db27f476aab8' -or $ExpectedAcceptanceSha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-Digest $AcceptanceReceipt) -cne $ExpectedAcceptanceSha256)){throw 'Exact142259 publication requires its independently bound bundle'}
@@ -78,17 +80,17 @@ public static class SiemensNativePhysicalPath {
         if($build.profile -cne 'native-direct-candidate' -or $build.sourceHasLocalChanges){throw 'Native package source is not a clean candidate'}
         if($maintenance) {
             # Load only a data validator; never Main/SDK/worker/TIA APIs.
-            if($maintenance142259 -or $maintenanceImageCase -or $maintenanceReferenceRead) {
+            if($maintenance142259 -or $maintenanceImageCase -or $maintenanceReferenceRead -or $maintenanceIdleLifecycle) {
                 $publisherLease=& (Join-Path $PSScriptRoot 'Open-MaintenancePublisher.ps1') -Manifest $PublisherManifest -ExpectedSha256 $ExpectedPublisherManifestSha256
-                $assembly=$publisherLease.Assembly;$method=if($maintenanceReferenceRead){'ValidateExactReferenceRead'}elseif($maintenanceImageCase){'ValidateExactImageCase'}else{'ValidateExact142259'}
+                $assembly=$publisherLease.Assembly;$method=if($maintenanceIdleLifecycle){'ValidateExactIdleLifecycle'}elseif($maintenanceReferenceRead){'ValidateExactReferenceRead'}elseif($maintenanceImageCase){'ValidateExactImageCase'}else{'ValidateExact142259'}
             } else {
                 $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $source 'server/SiemensMCPServer.Mcp.exe'))
                 $method=if($maintenanceV2){'ValidateReviewedUpgrade'}else{'Validate'}
             }
             $validator=$assembly.GetType('SiemensMCPServer.Mcp.NativeMaintenanceAcceptance',$true).GetMethod($method)
             $validationArguments=[object[]]@([string](Resolve-Path -LiteralPath $AcceptanceReceipt).Path,[string](Resolve-Path -LiteralPath $Package).Path,[string]$source,[string]$root,[string]$prior,[bool]$AllowWrites)
-            if($maintenanceV2 -or $maintenance142259 -or $maintenanceImageCase -or $maintenanceReferenceRead){$validationArguments+=([string]$ExpectedAcceptanceSha256)}
-            if($maintenance142259 -or $maintenanceImageCase -or $maintenanceReferenceRead){$validationArguments+=@([string]$ExpectedSourceReviewSha256,[string]$ExpectedActualReviewSha256)}
+            if($maintenanceV2 -or $maintenance142259 -or $maintenanceImageCase -or $maintenanceReferenceRead -or $maintenanceIdleLifecycle){$validationArguments+=([string]$ExpectedAcceptanceSha256)}
+            if($maintenance142259 -or $maintenanceImageCase -or $maintenanceReferenceRead -or $maintenanceIdleLifecycle){$validationArguments+=@([string]$ExpectedSourceReviewSha256,[string]$ExpectedActualReviewSha256)}
             $acceptanceLease=$validator.Invoke($null,$validationArguments)
             $maintenanceBasis=$acceptanceLease.ReportJson|ConvertFrom-Json
         }
