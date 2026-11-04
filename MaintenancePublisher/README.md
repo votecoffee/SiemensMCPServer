@@ -65,3 +65,11 @@ has its own source commit and externally checked manifest.
 Use [the maintenance guide](../docs/NATIVE-MAINTENANCE-ACCEPTANCE.md) for building,
 read-only validation and separately authorized publication. Rebuilding a future
 runtime still requires its own new application stamp and acceptance.
+
+The independent cleanup gate supports only settled `26.1103.200629` to exact
+`26.1103.221022`, with `-IndependentCleanup` and
+`Publish-ReviewedIndependentCleanupMaintenance.ps1`. It binds seven retained
+failing regressions, 50 focused passing checks, the source audit and unchanged
+claim preimages. It preserves all approved launcher assets and the existing
+publication body. An independent exact source/operator review is required;
+publication and a useful final normal-route read remain separate.

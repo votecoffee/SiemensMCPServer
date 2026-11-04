@@ -45,6 +45,7 @@
     <Compile Include="../MaintenancePublisher/ExactIdleLifecyclePublication.cs" Link="ExactIdleLifecyclePublication.cs" />
     <Compile Include="../MaintenancePublisher/ExactIdleWorkersPublication.cs" Link="ExactIdleWorkersPublication.cs" />
     <Compile Include="../MaintenancePublisher/ExactStageSchemaPublication.cs" Link="ExactStageSchemaPublication.cs" />
+    <Compile Include="../MaintenancePublisher/ExactIndependentCleanupPublication.cs" Link="ExactIndependentCleanupPublication.cs" />
     <Compile Include="../Mcp/NativeLegacyAdmissionFence.cs" Link="NativeLegacyAdmissionFence.cs" />
     <Compile Include="../Mcp/NativeLegacyWriterScope.cs" Link="NativeLegacyWriterScope.cs" />
     <Compile Include="../Mcp/ExtensionPlanStore.cs" Link="ExtensionPlanStore.cs" />
