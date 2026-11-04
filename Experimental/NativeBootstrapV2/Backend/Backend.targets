@@ -1,0 +1,20 @@
+<Project>
+  <!-- Explicit source-only opt-in via CustomAfterMicrosoftCommonTargets. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'SiemensMCPServer.Mcp'">
+    <NuGetLockFilePath>$(MSBuildThisFileDirectory)packages.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'SiemensMCPServer.Mcp'">
+    <Compile Remove="Program.cs;NativeReferenceFence.cs;NativeLifecycleDiagnostics.cs;ResourceOwnership.cs;NativeIndexMaintenance.cs;NativeIndexScanBudget.cs;NativeIndexCommitBudget.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StagedProgram.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StagedNativeReferenceFence.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StagedNativeLifecycleDiagnostics.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StagedResourceOwnership.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StagedNativeIndexMaintenance.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StagedNativeIndexScanBudget.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StagedNativeIndexCommitBudget.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ExistingRecoveryV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BootstrapInputV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BackendEntryV2.cs" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../SiemensMCPServer.NativeBootstrapV2.csproj" />
+  </ItemGroup>
+</Project>

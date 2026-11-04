@@ -1,0 +1,49 @@
+{
+  "format": "siemens-bootstrap-v2-source-fork-v2",
+  "baseline": "7a51c93fafd4cf3485b308f2aadceeb8fac03b40",
+  "files": [
+    {
+      "source": "Mcp/Program.cs",
+      "sourceSha256": "4227661681eb9c69ed5d28d3fd76471c628448dd365fb18ed6488b8282665530",
+      "copy": "StagedProgram.cs",
+      "copySha256": "08c3323e2480d6ef12f4040ac41a47431163478af42f8278d1b106d63619e734"
+    },
+    {
+      "source": "Mcp/NativeReferenceFence.cs",
+      "sourceSha256": "ac4243cb98066b05f562a42e5cc33c4c19f76da27cc2db365eaded4196da6f59",
+      "copy": "StagedNativeReferenceFence.cs",
+      "copySha256": "3f52c6020fa32ccdf34d48c3ee089abfa3094e10bf2ddbd4db050da74cef28df"
+    },
+    {
+      "source": "Mcp/NativeLifecycleDiagnostics.cs",
+      "sourceSha256": "79ae0f7794a113a60617f28cd57269fcdc7217f8a8b095ed41cb43456d6316ca",
+      "copy": "StagedNativeLifecycleDiagnostics.cs",
+      "copySha256": "da891ef2f08126ca6690d4031c7cf5fd2e94608fbb62ae5382386d21638f4f31"
+    },
+    {
+      "source": "Mcp/ResourceOwnership.cs",
+      "sourceSha256": "0db889582b7fd16dee48a4f2ef4c8e3ef52232452a9fd1d4f2724bab43305574",
+      "copy": "StagedResourceOwnership.cs",
+      "copySha256": "108aa385f6d0bdc07d09729b3eef41677f405a62975231a353d266882de5bd1d"
+    },
+    {
+      "source": "Mcp/NativeIndexScanBudget.cs",
+      "sourceSha256": "e4da20fae19f8481783f4d12f6df781b17fbeb1b5740edde6684e09f91bfb529",
+      "copy": "StagedNativeIndexScanBudget.cs",
+      "copySha256": "2de3b221f7057fbc254dfd2c210d08b645585e7f5ac87a7662ab1defa7be5d43"
+    },
+    {
+      "source": "Mcp/NativeIndexCommitBudget.cs",
+      "sourceSha256": "5810c77c6aeafa02e5927698a934f7364544674588714cc4de5764e4e0e89af8",
+      "copy": "StagedNativeIndexCommitBudget.cs",
+      "copySha256": "93248bf32245af11e478c81d7cf23d868f707c0598487b07dffe8308ce6dc4f7"
+    },
+    {
+      "source": "Mcp/NativeIndexMaintenance.cs",
+      "sourceSha256": "05317d7fe299d1f65a0232d8076b56a302ba3057a56aa36cba28a85a0011ddc4",
+      "copy": "StagedNativeIndexMaintenance.cs",
+      "copySha256": "b6c87d38b9fdc19d748ec8f5e08ebb6a63d6a79920a9c9043a56318373c7d415"
+    }
+  ],
+  "hashEncoding": "UTF-8 with CRLF normalized to LF"
+}

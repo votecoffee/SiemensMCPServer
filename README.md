@@ -45,6 +45,8 @@ The server does not provide device download, runtime control, watch or force ope
 
 Routine native updates preserve the small launcher executable so its Siemens Openness approval can remain valid. New candidates package bundled features and guidance as hash-pinned archives, expand workers after execution admission and retain payload read leases. Concurrent cold startup acceptance remains pending; see the [native launcher design and approval behavior](docs/NATIVE-LAUNCHER.md).
 
+An [experimental ABI-v2 launcher and backend adapter](Experimental/NativeBootstrapV2/README.md) stages bounded recovery before acquiring its own claim in the same OS process. Its declared 10 s scan, 2 s preflight and separate 1 s write/move contract passed an isolated full-capacity .NET Framework fixture. It is excluded from normal builds and installation; shared-installation timing and production/native acceptance remain unproved. The installed v1 launcher and its approval stay unchanged.
+
 Native maintenance recognizes reviewed legacy writer contracts by exact version, snapshot and backend hashes, including the `26.1104.010313` successor. Matching process scope and retained execution/reference exclusions remain required; live owners and uncertain records stay protected. See [native index retention](docs/NATIVE-INDEX-RETENTION.md).
 
 Explicit manual maintenance allows a 2,000 ms commit preflight and a separate 1,000 ms batch/move phase. Automatic maintenance retains its original shared 500/1,000 ms clock. Both paths retain complete fresh validation, writer exclusions and original file/security checks; failed or partial plans are never replayed.

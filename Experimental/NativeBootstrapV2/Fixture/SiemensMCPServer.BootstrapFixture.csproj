@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net48</TargetFramework><PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion><Nullable>annotations</Nullable><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <AssemblyName>SiemensMCPServer.Mcp</AssemblyName><IsPackable>false</IsPackable>
+    <AppConfig>../../../App.config</AppConfig><ApplicationManifest>../../../Shared/WindowsLongPaths.manifest</ApplicationManifest>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects><GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SiemensMCPServer.NativeBootstrapV2.csproj" />
+    <PackageReference Include="System.Text.Json" Version="10.0.10" />
+    <Reference Include="System.Management" />
+    <Compile Include="../../../Mcp/NativeIndexWindows.cs" Link="NativeIndexWindows.cs" />
+    <Compile Include="../Backend/StagedNativeIndexMaintenance.cs" Link="NativeIndexMaintenance.cs" />
+    <Compile Include="../Backend/StagedNativeIndexScanBudget.cs" Link="NativeIndexScanBudget.cs" />
+    <Compile Include="../Backend/StagedNativeIndexCommitBudget.cs" Link="NativeIndexCommitBudget.cs" />
+    <Compile Include="../../../Mcp/NativeIndexTrace.cs" Link="NativeIndexTrace.cs" />
+    <Compile Include="../../../Mcp/NativeIndexWakeup.cs" Link="NativeIndexWakeup.cs" />
+    <Compile Include="../../../Mcp/NativeReferenceReader.cs" Link="NativeReferenceReader.cs" />
+    <Compile Include="../../../Mcp/NativeReferenceMatcher.cs" Link="NativeReferenceMatcher.cs" />
+    <Compile Include="../../../Mcp/NativeLegacyWriterScope.cs" Link="NativeLegacyWriterScope.cs" />
+    <Compile Include="../../../Mcp/NativeLegacyAdmissionFence.cs" Link="NativeLegacyAdmissionFence.cs" />
+    <Compile Include="../../../Mcp/OwnedWorkerJob.cs" Link="OwnedWorkerJob.cs" />
+    <Compile Include="../../../Mcp/NativeHostLifetime.cs" Link="NativeHostLifetime.cs" />
+    <Compile Include="../Backend/StagedNativeReferenceFence.cs" Link="NativeReferenceFence.cs" />
+    <Compile Include="../Backend/StagedNativeLifecycleDiagnostics.cs" Link="NativeLifecycleDiagnostics.cs" />
+    <Compile Include="../Backend/ExistingRecoveryV2.cs" Link="ExistingRecoveryV2.cs" />
+    <Compile Include="../Backend/BootstrapInputV2.cs" Link="BootstrapInputV2.cs" />
+  </ItemGroup>
+</Project>

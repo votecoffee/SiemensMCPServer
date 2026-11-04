@@ -1,0 +1,17 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'SiemensMCPServer.Tests'">
+    <Compile Remove="../Mcp/ResourceOwnership.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedResourceOwnership.cs" />
+    <Compile Remove="../Mcp/NativeIndexMaintenance.cs;../Mcp/NativeIndexScanBudget.cs;../Mcp/NativeIndexCommitBudget.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeIndexMaintenance.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeIndexScanBudget.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeIndexCommitBudget.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Contracts.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Coordinator.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Wire.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Launcher/OwnGenerationV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Backend/ExistingRecoveryV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2Tests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2ResourceTests.cs" />
+  </ItemGroup>
+</Project>
