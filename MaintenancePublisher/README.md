@@ -114,3 +114,13 @@ scans retain10 seconds. Final commit preflight/move bounds, resource caps, polic
 plan schema and the approved launcher stay unchanged. The 120656 ten-second
 refusal remains a failure. Independent exact review precedes publication and one
 new manual Prepare; that plan still needs separate review before any archival.
+
+The successor-coverage gate supports only settled `26.1104.123832` to exact
+`26.1104.131330`, with `-SuccessorCoverage` and
+`Publish-ReviewedSuccessorCoverageMaintenance.ps1`. It binds the exact accepted
+`010313` writer contract, read-only owner audit, retained blocked plan and one
+isolated scope/exclusion control. Missing participant records remain missing;
+live owners, all sixteen execution exclusions, the reference lease and resource
+history/UNKNOWN barriers remain protected. Publication requires independent
+exact review and preserves the full prior acceptance chain. A fresh supported
+manual Prepare is separate; the retained blocked plan cannot be applied.
