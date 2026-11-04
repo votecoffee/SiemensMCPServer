@@ -124,3 +124,16 @@ live owners, all sixteen execution exclusions, the reference lease and resource
 history/UNKNOWN barriers remain protected. Publication requires independent
 exact review and preserves the full prior acceptance chain. A fresh supported
 manual Prepare is separate; the retained blocked plan cannot be applied.
+
+The manual-preflight gate supports only settled `26.1104.131330` to exact
+`26.1104.133856`, with `-ManualPreflight` and
+`Publish-ReviewedManualPreflightMaintenance.ps1`. It retains the real no-move
+500 ms preflight refusal and the attempted/blocked plans. Its proof binds a
+manual 2,000 ms preflight followed by a separate 1,000 ms batch/move window,
+starting after cancellation checks and immediately before the first durable
+write. The nominal manual short-lock window is up to 3,000 ms plus the bounded
+final bookkeeping tail. Automatic shared 500/1,000 ms semantics, acquisition
+bounds, resource limits and every owner/reference/file/security/fence/intent
+check remain. The commit body changes in this declared scope; the publisher's
+publication body remains unchanged. Independent review/publication must precede
+a genuinely new full plan and its separate review before any Apply.
