@@ -113,6 +113,7 @@ namespace SiemensMCPServer.Mcp
         private long nextId;
         private bool faulted;
         private bool stopped;
+        private Exception? shutdownFailure;
         private bool startAttempted, started, bound;
         private string? resourceId;
         private IDisposable? payload;
@@ -157,7 +158,7 @@ namespace SiemensMCPServer.Mcp
                     || Hello.Operations.GroupBy(o => o.Name, StringComparer.Ordinal).Any(g => g.Count() > 1))
                     throw new InvalidOperationException("Extension handshake is incompatible with its manifest or host routes.");
             }
-            catch { try { Dispose(); } catch { /* Preserve the original failure and retained launch/cleanup evidence. */ } throw; }
+            catch (Exception original) { try { Dispose(); } catch (Exception cleanup) { throw new AggregateException("Worker startup and cleanup failed; retain the original launch evidence.", original, cleanup); } throw; }
         }
         public JsonElement Call(string operation, object input)
         {
@@ -179,7 +180,8 @@ namespace SiemensMCPServer.Mcp
             }
             catch (Exception ex)
             {
-                faulted = true; Stop(true);
+                faulted = true;
+                try { Stop(true); } catch (Exception cleanup) { throw new AggregateException("Worker request and cleanup failed; retain original errors and receipts.", ex, cleanup); }
                 string stderr; lock (errors) stderr = errors.ToString();
                 // Tool error conversion unwraps inner exceptions. Keep bounded worker
                 // diagnostics in the exception that reaches the client.
@@ -199,36 +201,32 @@ namespace SiemensMCPServer.Mcp
         }
         private void Stop(bool force)
         {
-            if (stopped) return;
+            if (stopped) { if (shutdownFailure != null) throw shutdownFailure; return; }
+            try { StopCore(force); } catch (Exception ex) { shutdownFailure = ex; throw; }
+        }
+        private void StopCore(bool force)
+        {
             if (!bound) {
                 stopped = true; faulted = true;
-                bool gone = !startAttempted;
-                try {
-                    if (started) {
-                        try { process.StandardInput.Close(); } catch (InvalidOperationException) { } catch (IOException) { }
-                        gone = process.WaitForExit(2000);
-                    }
-                    else if (startAttempted) {
-                        try { gone = process.HasExited; } catch (InvalidOperationException) { } // failed Start is not proof of no native child
-                    }
-                    if (resourceId != null) ResourceOwnership.Current.FailedLaunch(resourceId, gone);
-                } finally { process.Dispose(); ReleasePayload(gone); }
+                WorkerShutdown.Run(() => { if (started) process.StandardInput.Close(); },
+                    () => started ? process.WaitForExit(2000) : !startAttempted, null, false, () => { },
+                    () => !startAttempted || process.HasExited,
+                    gone => { if (resourceId != null) ResourceOwnership.Current.FailedLaunch(resourceId, gone); },
+                    process.Dispose, ReleasePayload,
+                    closeOutput: () => { if (started) process.StandardOutput.Close(); },
+                    closeError: () => { if (started) process.StandardError.Close(); });
                 return; // Never kill a process whose exact durable binding failed.
             }
             string? cleanup;
             try { cleanup = resourceId == null ? null : ResourceOwnership.Current.BeginCleanup(resourceId); }
-            catch { stopped = true; faulted = true; process.Dispose(); ReleasePayload(false); throw; }
+            catch (Exception ex) { stopped = true; faulted = true; WorkerShutdown.Finish(process.Dispose, () => ReleasePayload(false), ex); throw; }
             stopped = true;
             faulted = true;
-            // A timed-out pure worker may be blocked on stdin. Kill it before flushing/closing pipes.
-            if (force) try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
-            try { input?.Close(); } catch (InvalidOperationException) { } catch (IOException) { }
-            try { if (!process.WaitForExit(2000)) { process.Kill(); process.WaitForExit(2000); } } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
-            try { stderrTask?.Wait(1000); } catch (AggregateException) { }
-            bool exited = false;
-            try { exited = process.HasExited; } catch (InvalidOperationException) { }
-            try { if (resourceId != null && cleanup != null) ResourceOwnership.Current.CompleteCleanup(resourceId, cleanup, exited); }
-            finally { process.Dispose(); ReleasePayload(exited); } // uncertain process/payload claims remain retained
+            WorkerShutdown.Run(() => input?.Close(), () => process.WaitForExit(2000),
+                () => process.Kill(), force, () => stderrTask?.Wait(1000), () => process.HasExited,
+                exited => { if (resourceId != null && cleanup != null) ResourceOwnership.Current.CompleteCleanup(resourceId, cleanup, exited); },
+                process.Dispose, ReleasePayload,
+                closeOutput: () => process.StandardOutput.Close(), closeError: () => process.StandardError.Close());
         }
     }
     // Native calls use the primary worker on the STA. Pure local calls use a
