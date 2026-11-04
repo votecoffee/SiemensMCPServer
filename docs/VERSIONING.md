@@ -1,12 +1,12 @@
 # Application timestamp versions
 
-The latest fixed generated checkpoint is **26.1104.133856**, stamped in **America/New_York** from `2026-11-04T18:38:56.007205Z`, for bounded manual commit phases. Explicit manual preflight allows 2,000 ms; its separate 1,000 ms batch/move clock starts immediately before the first durable write, after validation and cancellation checks. Automatic maintenance retains its original shared 500/1,000 ms clock. CLI output declares the nominal manual short-lock window of up to 3,000 ms plus the bounded final bookkeeping tail. The focused elapsed-boundary control and existing stale-plan/cancellation/exclusion checks passed. Lock acquisition, resource caps, complete validation, plan schema and approved launcher identity remain unchanged. The refused `131330` Apply remains sealed; independent package review/publication and a genuinely new complete plan are required before recovery.
+The latest fixed generated checkpoint is **26.1104.141801**, stamped in **America/New_York** from `2026-11-04T19:18:01.545263Z`, for physical-path query allocation. The mutable backend starts with a 512-character buffer and falls back once to the original 32,768-character maximum. Fresh handle queries, flags, normalization, error/length checks and every directory/file validation remain. The old/new component control and existing cancellation, stale-state and concurrency controls passed. This is component evidence, not installed latency or automatic steady-state acceptance. Automatic 10s/500/shared1,000ms semantics, manual phases, resource caps and frozen launcher identity remain unchanged. The frozen generation count still precedes backend startup; abrupt death can bypass disposal. Structural admission/history migration remains separate.
 
 | Identity | Current value | Rule |
 | --- | --- | --- |
-| Human/Product/Informational/MCP display | `26.1104.133856` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
-| Plugin/cache/package | `26.1104.133856` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
-| .NET Assembly/File | `26.1104.1338.56` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
+| Human/Product/Informational/MCP display | `26.1104.141801` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
+| Plugin/cache/package | `26.1104.141801` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
+| .NET Assembly/File | `26.1104.1418.1` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
 
 For example, display `26.0103.000507` has package identity `26.103.507` and assembly/file identity `26.103.5.7`. Midnight `00.0101.000000` maps to `0.101.0` / `0.101.0.0`. Calendar dates, leap years and clock ranges are validated. Comparisons normalize numeric components instead of comparing padded strings. The final `.NET` field retains seconds, so no second-level release information is lost. The six-digit clock is never used directly as a 16-bit assembly/file field.
 

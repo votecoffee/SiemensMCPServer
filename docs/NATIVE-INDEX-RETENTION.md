@@ -67,6 +67,13 @@ are outstanding; buffered raw records are bounded to40MiB, with the original
 8MiB per-file,32MiB aggregate,4096 reference-file and16384 entry limits.
 Directory scopes cache only original ancestor handle chains. Every traversal
 still inspects each original handle; inspection results are never cached.
+Physical-path queries start with512 characters and fall back once to the
+original32768-character maximum when Windows reports insufficient space. Both
+file-lease identity queries and post-open directory checks use this fresh
+handle query. API flags, prefix normalization, error/length checks and final
+path comparisons remain unchanged; no path result is cached. The focused
+old/new control measures allocation separately from installed scan latency.
+Buffer resizing follows the [Windows API size contract](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfinalpathnamebyhandlew).
 Automatic/background scans retain their10s budget. The explicit manual command
 uses a fixed30s budget for Prepare and the full fresh Apply/Restore validation,
 including its owner audit under the retained writer exclusions. It reports that

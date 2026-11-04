@@ -82,6 +82,21 @@ namespace SiemensMCPServer.Mcp
             } finally { CloseHandle(process); }
         }
         internal static string Hash(byte[] raw) { using var sha = SHA256.Create(); return BitConverter.ToString(sha.ComputeHash(raw)).Replace("-", "").ToLowerInvariant(); }
+        internal const int InitialPhysicalPathCharacters = 512;
+        internal const int MaximumPhysicalPathCharacters = 32768;
+        internal static string PhysicalPath(SafeFileHandle handle) {
+            // Every call still queries this original handle. Most paths fit in
+            // 512 characters; an insufficient buffer falls back once to the
+            // original maximum, preserving its flags, bound and failure rules.
+            var value = new StringBuilder(InitialPhysicalPathCharacters);
+            uint size = GetFinalPathNameByHandle(handle, value, (uint)value.Capacity, 0);
+            if (size >= value.Capacity) {
+                value = new StringBuilder(MaximumPhysicalPathCharacters);
+                size = GetFinalPathNameByHandle(handle, value, (uint)value.Capacity, 0);
+            }
+            if (size == 0 || size >= value.Capacity) throw new Win32Exception();
+            string path = value.ToString(); return path.StartsWith("\\\\?\\", StringComparison.Ordinal) ? path.Substring(4) : path;
+        }
         internal static void Ordinary(string path) {
             for (string? p = Path.GetFullPath(path); p != null; p = Path.GetDirectoryName(p))
                 if ((File.Exists(p) || Directory.Exists(p)) && (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked index path refused.");
@@ -148,9 +163,7 @@ namespace SiemensMCPServer.Mcp
                 return after;
             }
             internal string PhysicalPath() {
-                var value = new StringBuilder(32768); uint size = GetFinalPathNameByHandle(stream.SafeFileHandle, value, (uint)value.Capacity, 0);
-                if (size == 0 || size >= value.Capacity) throw new Win32Exception();
-                string path = value.ToString(); return path.StartsWith("\\\\?\\", StringComparison.Ordinal) ? path.Substring(4) : path;
+                return NativeIndexWindows.PhysicalPath(stream.SafeFileHandle);
             }
             public void Dispose() => stream.Dispose();
         }
@@ -199,9 +212,7 @@ namespace SiemensMCPServer.Mcp
             }
             internal void Opened(string path, SafeFileHandle handle) {
                 Parent(path); // catches conversion between parent check and open
-                var name = new StringBuilder(32768); uint size = GetFinalPathNameByHandle(handle, name, (uint)name.Capacity, 0);
-                if (size == 0 || size >= name.Capacity) throw new Win32Exception();
-                string physical = name.ToString(); if (physical.StartsWith("\\\\?\\", StringComparison.Ordinal)) physical = physical.Substring(4);
+                string physical = NativeIndexWindows.PhysicalPath(handle);
                 if (!string.Equals(physical, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)) throw new IOException("Index file no longer belongs to its retained physical ancestors.");
             }
             internal void Directory(string path) => Pin(Contained(path));
