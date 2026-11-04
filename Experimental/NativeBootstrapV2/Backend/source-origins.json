@@ -49,6 +49,12 @@
       "sourceSha256": "1969a5c943cd2732711e1fb436c7c1a2127bbad9cad5dd2da9fc56e9aebecfd4",
       "copy": "StagedNativeIndexTrace.cs",
       "copySha256": "c061df04d3c547cfef68d672f53506e71374606543d12650e7792b4befa6109f"
+    },
+    {
+      "source": "Mcp/NativeReferenceMatcher.cs",
+      "sourceSha256": "cfc02addacce703e4e36a22c9b854326aebfe774c1bea80dc6ccee96e8c9803a",
+      "copy": "StagedNativeReferenceMatcher.cs",
+      "copySha256": "3760bf435407371edbffe3db73228faea4b72c08e6bb49e727ef305f3f38de2f"
     }
   ],
   "hashEncoding": "UTF-8 with CRLF normalized to LF"

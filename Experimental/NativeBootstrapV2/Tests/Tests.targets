@@ -8,6 +8,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeIndexCommitBudget.cs" />
     <Compile Remove="../Mcp/NativeIndexTrace.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeIndexTrace.cs" />
+    <Compile Remove="../Mcp/NativeReferenceMatcher.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeReferenceMatcher.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Contracts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Coordinator.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Wire.cs" />
@@ -20,6 +22,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2Tests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2ResourceTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SelectorCoexistenceV2Tests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SinglePassReferenceV2Tests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Publisher/Models.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Publisher/PackageV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Publisher/TransitionV2.cs" />

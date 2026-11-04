@@ -4,7 +4,7 @@
     <NuGetLockFilePath>$(MSBuildThisFileDirectory)packages.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'SiemensMCPServer.Mcp'">
-    <Compile Remove="Program.cs;NativeReferenceFence.cs;NativeLifecycleDiagnostics.cs;ResourceOwnership.cs;NativeIndexMaintenance.cs;NativeIndexScanBudget.cs;NativeIndexCommitBudget.cs;NativeIndexTrace.cs" />
+    <Compile Remove="Program.cs;NativeReferenceFence.cs;NativeLifecycleDiagnostics.cs;ResourceOwnership.cs;NativeIndexMaintenance.cs;NativeIndexScanBudget.cs;NativeIndexCommitBudget.cs;NativeIndexTrace.cs;NativeReferenceMatcher.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StagedProgram.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StagedNativeReferenceFence.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StagedNativeLifecycleDiagnostics.cs" />
@@ -13,10 +13,17 @@
     <Compile Include="$(MSBuildThisFileDirectory)StagedNativeIndexScanBudget.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StagedNativeIndexCommitBudget.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StagedNativeIndexTrace.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StagedNativeReferenceMatcher.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ExistingRecoveryV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapInputV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapObserverHandoffV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BackendEntryV2.cs" />
-    <ProjectReference Include="$(MSBuildThisFileDirectory)../SiemensMCPServer.NativeBootstrapV2.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../SiemensMCPServer.NativeBootstrapV2.csproj" Condition="'$(BootstrapV2ContractPath)' == ''" />
+    <Reference Include="SiemensMCPServer.NativeBootstrapV2, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null" Condition="'$(BootstrapV2ContractPath)' != ''">
+      <HintPath>$(BootstrapV2ContractPath)</HintPath><Private>true</Private><SpecificVersion>true</SpecificVersion>
+    </Reference>
   </ItemGroup>
+  <Target Name="RequireFrozenBootstrapV2Contract" BeforeTargets="ResolveReferences" Condition="'$(MSBuildProjectName)' == 'SiemensMCPServer.Mcp' and '$(BootstrapV2ContractPath)' != ''">
+    <Error Condition="!Exists('$(BootstrapV2ContractPath)')" Text="Exact frozen ABI-v2 contract path is required; never rebuild the installed contract for a backend update." />
+  </Target>
 </Project>
