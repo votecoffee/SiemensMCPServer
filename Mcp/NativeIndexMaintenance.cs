@@ -139,7 +139,7 @@ namespace SiemensMCPServer.Mcp
             // Only the exact bounded stage schema is lifecycle-only. A native
             // work-admission stage is retained and still is not native acceptance.
             if (raw.Length > 32768) throw new InvalidDataException("Oversized lifecycle evidence.");
-            var allowed = new HashSet<string>(new[] { "backend-entered", "metadata-lifetime-installed", "stop-requested", "host-stopping", "work-admission-requested", "main-return-intent", "backend-error", "forced-drain-exit-intent", "index-maintenance" });
+            var allowed = new HashSet<string>(new[] { "backend-entered", "metadata-lifetime-installed", "stop-requested", "host-stopping", "work-admission-requested", "main-return-intent", "backend-error", "forced-drain-exit-intent", "index-maintenance", "local-idle-drained" });
             int rows = 0;
             foreach (string line in new UTF8Encoding(false, true).GetString(raw).Split('\n')) {
                 if (line.Length == 0) continue;
@@ -154,6 +154,11 @@ namespace SiemensMCPServer.Mcp
                 string[] fields = stage == "stop-requested" ? new[] { "code", "reason" } : stage == "main-return-intent" || stage == "forced-drain-exit-intent" ? new[] { "code" } : stage == "backend-error" ? new[] { "type" } : Array.Empty<string>();
                 if (stage == "index-maintenance") {
                     if (!NativeIndexTrace.Valid(details)) throw new InvalidDataException("Unknown maintenance diagnostic details.");
+                }
+                else if (stage == "local-idle-drained") {
+                    if (details.ValueKind != JsonValueKind.Object || !details.EnumerateObject().Select(p => p.Name).SequenceEqual(new[] { "executionReleased" })
+                        || details.GetProperty("executionReleased").ValueKind != JsonValueKind.True && details.GetProperty("executionReleased").ValueKind != JsonValueKind.False)
+                        throw new InvalidDataException("Unknown idle-drain diagnostic details.");
                 }
                 else if (stage == "metadata-lifetime-installed") {
                     string[] names = { "root", "parent", "maximumSessions", "drainSeconds", "parentRights" };

@@ -49,6 +49,8 @@ Native retention compares Windows process-image paths without regard to capitali
 
 Reference scans overlap enumeration and file reads through two bounded lanes while preserving full hashes, text checks, ordered decisions and the existing scan deadline.
 
+The strict archival reader recognizes the exact idle-drain diagnostic emitted by local worker retirement, including its boolean release field. Unknown stages, extra payload fields and invented terminal outcomes still refuse archival. The normal retention target remains the configured metadata reserve; departed owners alone do not authorize removing every historical record from the active index.
+
 Completed request payloads are released while the connection stays idle. Private worker cleanup requires every recorded member to have departed; live or unqueryable members retain the original cleanup receipt and recovery barrier. These lifecycle source checks do not establish installation or native engineering acceptance.
 
 Local-only worker execution retires after 30 idle seconds by default, using the existing verified drain and fence-release path. The GUI exposes a 0–3600 second timeout; zero disables it. An instantiated native session, active work or queued request prevents automatic retirement. Subsequent local requests reacquire execution and workers on demand. Completed worker frames and first-request execution contexts are released without disconnecting the frontend.
