@@ -334,7 +334,7 @@ namespace SiemensMCPServer.Mcp
             // phase. An excluded original cannot dispatch or regain its birth
             // identity while we take the short ledger locks. New/removed claims
             // are caught by the exact index/epoch checks below. Keep this full
-            // file/owner audit outside the 500ms launcher-lock preflight.
+            // file/owner audit outside the selected launcher-lock preflight.
             var coveredOwners = new HashSet<string>(StringComparer.Ordinal);
             trace?.Phase("owner-audit"); foreach (string id in fresh.ActiveIds) {
                 stopping.ThrowIfCancellationRequested(); Deadline(exclusionClock, scanMode, stopping);
@@ -352,7 +352,10 @@ namespace SiemensMCPServer.Mcp
                 var ids = Ids(fence.Root); var selected = plan.Selected.Select(e => e.Claim.Generation).ToArray();
                 var expected = restore ? plan.ActiveIds.Except(selected).OrderBy(p => p, StringComparer.Ordinal).ToArray() : plan.ActiveIds;
                 if (!ids.SequenceEqual(expected) || restore && ids.Length + selected.Length > 128) throw new IOException("Active index changed; no replay or implicit restore.");
-                var resourceBlockers = new List<string>(); ResourceWriters(fence.Root, resourceBlockers, coveredOwners, () => { if (clock.ElapsedMilliseconds > 500) throw new IOException("Short commit preflight deadline exceeded."); });
+                var resourceBlockers = new List<string>(); ResourceWriters(fence.Root, resourceBlockers, coveredOwners, () => {
+                    if (scanMode == NativeIndexScanMode.Manual) { NativeIndexCommitBudget.CheckManualPreflight(clock.ElapsedMilliseconds, stopping); return; }
+                    if (clock.ElapsedMilliseconds > 500) throw new IOException("Short commit preflight deadline exceeded.");
+                });
                 if (resourceBlockers.Count != 0) throw new IOException("Native resource writer is not fenced; no commit.");
                 if (!restore && Directory.Exists(batch)) throw new IOException("Batch already exists; inspect partial evidence.");
                 var claims = new List<NativeIndexWindows.FileLease>();
@@ -363,14 +366,19 @@ namespace SiemensMCPServer.Mcp
                         var file = new NativeIndexWindows.FileLease(source, true); claims.Add(file); file.Read(32768, out var current);
                         if (!current.Same(e.Preimage)) throw new IOException("Claim preimage changed; preserved.");
                     }
-                    if (clock.ElapsedMilliseconds > 500) throw new IOException("Short commit preflight deadline exceeded; no move.");
+                    if (scanMode == NativeIndexScanMode.Manual) NativeIndexCommitBudget.CheckManualPreflight(clock.ElapsedMilliseconds, stopping);
+                    else if (clock.ElapsedMilliseconds > 500) throw new IOException("Short commit preflight deadline exceeded; no move.");
                     stopping.ThrowIfCancellationRequested();
+                    // Start immediately before the first durable batch/intent
+                    // write. Automatic retains its original shared clock below.
+                    var manualMoveClock = scanMode == NativeIndexScanMode.Manual ? NativeIndexCommitBudget.BeginManualMoves(stopping) : null;
                     if (!restore) { if (attempt != null) attempt.WritesStarted = true; Directory.CreateDirectory(batch); WriteNew(Path.Combine(batch, "plan.json"), plan); }
                     // Pending intent is durable before each move. A partial failure is never retried.
                     trace?.Phase("moves"); for (int i = 0; i < plan.Selected.Length; i++) {
                         // Once the batch may exist, finish this bounded unit;
                         // shutdown joins it rather than interrupting its moves.
-                        if (clock.ElapsedMilliseconds > 1000) throw new IOException("Commit deadline exceeded; preserve partial batch and do not retry.");
+                        if (manualMoveClock != null) NativeIndexCommitBudget.CheckManualMoves(manualMoveClock.ElapsedMilliseconds);
+                        else if (clock.ElapsedMilliseconds > 1000) throw new IOException("Commit deadline exceeded; preserve partial batch and do not retry.");
                         var e = plan.Selected[i]; string active = ClaimPath(fence.Root, e.Claim.Generation), retained = Path.Combine(batch, e.Claim.Generation + ".json");
                         WriteNew(Path.Combine(batch, e.Claim.Generation + (restore ? ".restore-intent.json" : ".move-intent.json")), new { format = "siemens-index-move-v1", generation = e.Claim.Generation, originalExit = "UNKNOWN", nativeUncertaintyCleared = false, preimage = e.Preimage });
                         claims[i].Move(restore ? retained : active, restore ? active : retained, e.Preimage);
@@ -378,7 +386,9 @@ namespace SiemensMCPServer.Mcp
                     var after = Ids(fence.Root); var expectedAfter = restore ? plan.ActiveIds : expected.Except(selected).OrderBy(p => p, StringComparer.Ordinal).ToArray();
                     if (!after.SequenceEqual(expectedAfter)) throw new IOException("Index drift after moves; inspect retained partial evidence.");
                     WriteNew(Path.Combine(batch, restore ? "restored.json" : "retained.json"), new { format = "siemens-index-result-v1", originalExit = "UNKNOWN", nativeUncertaintyCleared = false, count = selected.Length, active = after.Length });
-                    return new { state = restore ? "restored" : "retained-inactive-unknown", archive = batch, active = after.Length, free = 128 - after.Length, reserve = plan.Reserve, moved = selected.Length, originalExit = "UNKNOWN", nativeUncertaintyCleared = false, elapsedMilliseconds = clock.ElapsedMilliseconds };
+                    return new { state = restore ? "restored" : "retained-inactive-unknown", archive = batch, active = after.Length, free = 128 - after.Length, reserve = plan.Reserve, moved = selected.Length, originalExit = "UNKNOWN", nativeUncertaintyCleared = false, elapsedMilliseconds = clock.ElapsedMilliseconds,
+                        commitPreflightBudgetMilliseconds = NativeIndexCommitBudget.PreflightMilliseconds(scanMode), manualCommitPreflightBudgetMilliseconds = NativeIndexCommitBudget.ManualPreflightMilliseconds, automaticCommitPreflightBudgetMilliseconds = NativeIndexCommitBudget.AutomaticPreflightMilliseconds,
+                        moveBudgetMilliseconds = NativeIndexCommitBudget.MoveMilliseconds, moveBudgetStarts = scanMode == NativeIndexScanMode.Manual ? "before-first-batch-or-intent-write" : "commit-preflight", manualNominalLockWindowMilliseconds = NativeIndexCommitBudget.ManualNominalWindowMilliseconds, boundedTail = "Final inventory/result write and handle release remain after the last move check." };
                 } finally { foreach (var file in claims) file.Dispose(); }
             }
         }

@@ -47,6 +47,8 @@ Routine native updates preserve the small launcher executable so its Siemens Ope
 
 Native maintenance recognizes reviewed legacy writer contracts by exact version, snapshot and backend hashes, including the `26.1104.010313` successor. Matching process scope and retained execution/reference exclusions remain required; live owners and uncertain records stay protected. See [native index retention](docs/NATIVE-INDEX-RETENTION.md).
 
+Explicit manual maintenance allows a 2,000 ms commit preflight and a separate 1,000 ms batch/move phase. Automatic maintenance retains its original shared 500/1,000 ms clock. Both paths retain complete fresh validation, writer exclusions and original file/security checks; failed or partial plans are never replayed.
+
 Native retention compares Windows process-image paths without regard to capitalization while retaining exact PID/creation-time checks and resource uncertainty barriers. See [native lifecycle and retention](docs/NATIVE-INDEX-RETENTION.md).
 
 Reference scans overlap enumeration and file reads through four bounded lanes while preserving full hashes, text checks and ordered decisions. Automatic/background scans have a 10-second budget; the explicit manual maintenance command allows 30 seconds for Prepare and fresh Apply/Restore validation. At most five 8 MiB raw records can be buffered; metadata process memory limits remain unchanged.

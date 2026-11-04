@@ -38,6 +38,7 @@
     <Compile Include="../Mcp/NativeReferenceAdmission.cs" Link="NativeReferenceAdmission.cs" />
     <Compile Include="../Mcp/NativeIndexMaintenance.cs" Link="NativeIndexMaintenance.cs" />
     <Compile Include="../Mcp/NativeIndexScanBudget.cs" Link="NativeIndexScanBudget.cs" />
+    <Compile Include="../Mcp/NativeIndexCommitBudget.cs" Link="NativeIndexCommitBudget.cs" />
     <Compile Include="../Mcp/NativeReferenceMatcher.cs" Link="NativeReferenceMatcher.cs" />
     <Compile Include="../Mcp/NativeIndexWakeup.cs" Link="NativeIndexWakeup.cs" />
     <Compile Include="../Mcp/NativeIndexTrace.cs" Link="NativeIndexTrace.cs" />

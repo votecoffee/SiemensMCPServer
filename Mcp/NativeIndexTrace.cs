@@ -44,6 +44,7 @@ namespace SiemensMCPServer.Mcp
             if (error == null) return "none";
             if (error.Message == "Bounded index scan deadline exceeded; no commit." || error.Message == NativeIndexScanBudget.ManualExceeded) return "scan-deadline";
             if (error.Message.StartsWith("Short commit preflight deadline exceeded", StringComparison.Ordinal) || error.Message.StartsWith("Commit deadline exceeded", StringComparison.Ordinal)) return "commit-deadline";
+            if (error.Message == NativeIndexCommitBudget.ManualPreflightExceeded || error.Message == NativeIndexCommitBudget.ManualMoveExceeded) return "commit-deadline";
             if (error.Message.StartsWith("Reference snapshot changed", StringComparison.Ordinal) || error.Message.StartsWith("Active index changed", StringComparison.Ordinal) || error.Message.StartsWith("Reference writer epoch changed", StringComparison.Ordinal)) return "stale-snapshot";
             if (error.Message == "Index reference fence is busy; no work dispatched.") return "reference-busy";
             if (error.Message.StartsWith("An old admission lease is held", StringComparison.Ordinal)) return "legacy-busy";

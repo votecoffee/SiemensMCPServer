@@ -8,7 +8,7 @@ namespace SiemensMCPServer.Mcp
 
     // Fixed application-owned choices, not a client flag or a policy override.
     // The manual command runs before SDK/native initialization and still checks
-    // the complete current state. This changes no commit/move or resource cap.
+    // the complete current state. Commit phase budgets are declared separately.
     internal static class NativeIndexScanBudget
     {
         internal const int AutomaticMilliseconds = 10000;

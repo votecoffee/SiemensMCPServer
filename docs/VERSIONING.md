@@ -1,12 +1,12 @@
 # Application timestamp versions
 
-The latest fixed generated checkpoint is **26.1104.131330**, stamped in **America/New_York** from `2026-11-04T18:13:30.656817Z`, for exact successor writer coverage. It adds only the reviewed `26.1104.010313` version/snapshot/backend tuple to the admission-contract table. The isolated scope/exclusion control passed; live owners, missing registrations and retained blocked plans remain protected. Automatic/background scans retain 10 seconds and manual validation 30 seconds. Commit/move deadlines, resource caps, policy, plan schema, resource barriers and the stable launcher's approved identity are unchanged. Exact package review/publication and a fresh supported Prepare remain separate.
+The latest fixed generated checkpoint is **26.1104.133856**, stamped in **America/New_York** from `2026-11-04T18:38:56.007205Z`, for bounded manual commit phases. Explicit manual preflight allows 2,000 ms; its separate 1,000 ms batch/move clock starts immediately before the first durable write, after validation and cancellation checks. Automatic maintenance retains its original shared 500/1,000 ms clock. CLI output declares the nominal manual short-lock window of up to 3,000 ms plus the bounded final bookkeeping tail. The focused elapsed-boundary control and existing stale-plan/cancellation/exclusion checks passed. Lock acquisition, resource caps, complete validation, plan schema and approved launcher identity remain unchanged. The refused `131330` Apply remains sealed; independent package review/publication and a genuinely new complete plan are required before recovery.
 
 | Identity | Current value | Rule |
 | --- | --- | --- |
-| Human/Product/Informational/MCP display | `26.1104.123832` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
-| Plugin/cache/package | `26.1104.123832` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
-| .NET Assembly/File | `26.1104.1238.32` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
+| Human/Product/Informational/MCP display | `26.1104.133856` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
+| Plugin/cache/package | `26.1104.133856` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
+| .NET Assembly/File | `26.1104.1338.56` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
 
 For example, display `26.0103.000507` has package identity `26.103.507` and assembly/file identity `26.103.5.7`. Midnight `00.0101.000000` maps to `0.101.0` / `0.101.0.0`. Calendar dates, leap years and clock ranges are validated. Comparisons normalize numeric components instead of comparing padded strings. The final `.NET` field retains seconds, so no second-level release information is lost. The six-digit clock is never used directly as a 16-bit assembly/file field.
 

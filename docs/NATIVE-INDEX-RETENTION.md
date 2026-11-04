@@ -38,8 +38,11 @@ not wait for the scan. Requests are limited to one per minute per backend; docto
 can request that same lane without waiting for it. A scan is bounded to10 seconds,4096 text
 files and32MiB total. The commit revalidates the epoch, all active IDs, owners and
 claim preimages under the exclusive fence, both exact launcher mutex spellings
-and existing resource-ledger byte zero. Preflight refuses after500ms, and moves
-stop after one second. There is no automatic retry of a partial batch.
+and existing resource-ledger byte zero. Automatic preflight refuses after500ms
+and retains its original shared1000ms commit/move clock. Explicit manual
+preflight allows2000ms, followed by a separate1000ms batch/move clock starting
+immediately before the first durable batch or intent write. Cancellation is
+checked before that write. There is no automatic retry of a partial batch.
 
 Windows process-image comparisons use fully rooted canonical paths with ordinal
 case-insensitive matching. PID and creation time still must match exactly;
@@ -69,8 +72,14 @@ uses a fixed30s budget for Prepare and the full fresh Apply/Restore validation,
 including its owner audit under the retained writer exclusions. It reports that
 budget on stderr and in the Prepare response. This selects no new launcher/CLI
 flag and changes no saved policy or plan schema. Cancellation, full reference
-inventory, stale-plan checks and original read joins remain required. The500ms
-short commit preflight,1s move and15s automatic-host shutdown limits are unchanged.
+inventory, stale-plan checks and original read joins remain required. The manual
+short-lock window is nominally up to3000ms plus the bounded final inventory,
+result-write and handle-release tail. A deadline check does not preempt an
+individual filesystem call. Automatic500/1000ms semantics, nonblocking lock
+acquisition, resource caps and15s automatic-host shutdown remain unchanged.
+The CLI declares both preflight budgets and the manual write/move clock anchor.
+An earlier refused plan is never replayed after updating this budget; prepare
+and independently review a new complete plan against the installed version.
 
 Each fresh scan precomputes owner PID spellings. Reference matching recognizes
 whole ASCII digit runs of length1..10 in one pass and retains only requested PID
@@ -173,10 +182,10 @@ dispatch; metadata discovery remains independent of these leases.
 Old writers do not update the new epoch. Automatic preparation therefore scans
 all references with both writer fences retained. A manual reviewed-plan apply or
 restore takes its independent rescan under those same exclusions before entering
-the short launcher mutex/resource-byte-zero section. The ten-second scan bound
-also bounds the scan/audit exclusion phase; it is not part of initialization or a
-readiness wait. The
-full immutable-owner audit stays in that same fenced ten-second phase. It does
+the short launcher mutex/resource-byte-zero section. The selected scan bound
+(automatic10s, explicit manual30s) also bounds the scan/audit exclusion phase;
+it is not part of initialization or a readiness wait. The
+full immutable-owner audit stays in that same fenced scan phase. It does
 not consume the short launcher-lock preflight budget. The short ledger commit
 then checks the epoch, exact active IDs, resource barriers, source leases and
 selected owners/preimages. No excluded owner can resume native dispatch between
