@@ -121,6 +121,16 @@ public sealed class BootstrapV2Tests
         Console.WriteLine(JsonSerializer.Serialize(new { root, state = "source-fixture-128-to-96-before-own-claim-97-to-96", originalClaims = 128, retained = 32, originalMetadataPreserved = true, mcpConnections = 0, nativeCalls = 0, jobAdmissionTested = false, appDomainBridgeTested = false }));
     }
     [Fact]
+    public void PreSdkFailureDiagnosticCanDrainThroughExistingBoundedRecorder() {
+        string root = Path.Combine(Environment.GetEnvironmentVariable("SIEMENS_MCP_DIAGNOSTIC_ROOT") ?? Path.GetTempPath(), "BootstrapFailureDiagnostic-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(root, "trace.jsonl"); var owner = IndexOwner.Current();
+        var recorder = new NativeStageRecorder(path, owner);
+        var trace = new NativeIndexTrace("bootstrap-v2", details => recorder.Record("index-maintenance", details));
+        trace.Phase("moves"); trace.Finish("refused", new IOException(NativeIndexCommitBudget.BootstrapMoveExceeded));
+        Assert.True(recorder.Flush(250));
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(path)); Assert.Equal("bootstrap-v2", doc.RootElement.GetProperty("details").GetProperty("mode").GetString()); Assert.Equal("commit-deadline", doc.RootElement.GetProperty("details").GetProperty("error").GetString());
+    }
+    [Fact]
     public void BootstrapDiagnosticsKeepTheirOwnModeAndClassifyFixedDeadlines() {
         foreach (var sample in new[] {
             new { Mode = "bootstrap-v2", Error = NativeIndexCommitBudget.BootstrapPreflightExceeded, Code = "commit-deadline" },

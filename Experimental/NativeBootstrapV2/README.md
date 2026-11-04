@@ -50,6 +50,8 @@ Observed development controls are deliberately separate. The earlier isolated ne
 
 That fresh control observed 203 ms commit preflight and 609 ms moves, so its timing alone does not show a causal improvement or universal reliability. Separate boundary controls accept 907/2,000 ms and refuse 2,001 ms in the new preflight, retain a 1,000 ms independent move limit, and preserve existing automatic/manual behavior.
 
+A later matching full-backend metadata startup stopped before its initialize reply, with 24 of 32 move units retained and 104 claims still active. Independent readback verified every original byte and captured metadata field across all 128 records. The incomplete batch remains UNKNOWN and is not replayed. Its exact exception was not flushed before exit; the partial shape alone does not attest a deadline cause. The source now drains pre-SDK diagnostics through the recorder's existing bounded 250 ms flush window before returning, with a focused component check. That fix has not been used to rerun the consumed startup attempt.
+
 ## Remaining migration work
 
 No production v2 package, acceptance receipt, publication transition or installer route exists. Strict v1/v2 mixed-writer, EOF/cancellation, partial intent and native disposable acceptance still need a separately reviewed staged closure. Shared-installation timing and recurrence remain unproved. The full MCP adapter compiles but has not run a production MCP or TIA connection. Cross-AppDomain fixture success does not establish that broader acceptance.

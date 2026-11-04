@@ -12,7 +12,10 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
         public override BootstrapResultV2 Run(LauncherBridgeV2 bridge) {
             if (Interlocked.Exchange(ref entered, 1) != 0) throw new InvalidOperationException("Selected bootstrap entry is consumed.");
             var selected = bridge.GetSelection(); selected.Validate();
-            return new BootstrapCoordinatorV2().Run(selected.Context, new AdmittedBackendV2(selected, bridge));
+            var result = new BootstrapCoordinatorV2().Run(selected.Context, new AdmittedBackendV2(selected, bridge));
+            if (!NativeLifecycleDiagnostics.FlushBootstrap()) Console.Error.WriteLine("Bootstrap v2 diagnostic flush is unconfirmed; retain original evidence.");
+            Console.Error.WriteLine("Bootstrap v2 managed completion: disposition=" + result.Disposition + "; hostDispatchEntered=" + result.HostDispatchEntered + "; ownClaimFinalized=" + result.OwnClaimFinalized + "; observedTerminal=UNKNOWN");
+            return result;
         }
     }
     internal sealed class AdmittedBackendV2 : IBootstrapHostV2

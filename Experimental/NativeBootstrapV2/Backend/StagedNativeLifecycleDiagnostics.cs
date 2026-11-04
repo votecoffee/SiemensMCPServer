@@ -85,5 +85,8 @@ namespace SiemensMCPServer.Mcp
         }
         internal static void Record(string stage, object? details = null) => recorder?.Record(stage, details);
         internal static void Flush() => recorder?.Flush(25);
+        // Pre-SDK bootstrap failures also return through the launcher. Give the
+        // already bounded recorder its maximum existing flush window first.
+        internal static bool FlushBootstrap() => recorder == null || recorder.Flush(250);
     }
 }

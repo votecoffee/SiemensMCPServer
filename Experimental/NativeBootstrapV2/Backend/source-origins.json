@@ -18,7 +18,7 @@
       "source": "Mcp/NativeLifecycleDiagnostics.cs",
       "sourceSha256": "79ae0f7794a113a60617f28cd57269fcdc7217f8a8b095ed41cb43456d6316ca",
       "copy": "StagedNativeLifecycleDiagnostics.cs",
-      "copySha256": "026ee6114eac6d3d070662da4e92fcc4e3c31f61bb25f7fa7b87f6d3db87f1a0"
+      "copySha256": "cdeb92aab09691a2b9aa11931d94ff00f35fdb6ee3c062fd937f992d6a103805"
     },
     {
       "source": "Mcp/ResourceOwnership.cs",
