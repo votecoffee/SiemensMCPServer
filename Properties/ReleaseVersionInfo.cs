@@ -1,5 +1,5 @@
 // Desktop retains manual assembly metadata; identities share the fixed app stamp.
 using System.Reflection;
-[assembly: AssemblyVersion("26.1104.1130.50")]
-[assembly: AssemblyFileVersion("26.1104.1130.50")]
-[assembly: AssemblyInformationalVersion("26.1104.113050")]
+[assembly: AssemblyVersion("26.1104.1206.56")]
+[assembly: AssemblyFileVersion("26.1104.1206.56")]
+[assembly: AssemblyInformationalVersion("26.1104.120656")]
