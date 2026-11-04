@@ -16,6 +16,7 @@ namespace SiemensMCPServer.Mcp
         private readonly SemaphoreSlim slots;
         private readonly Func<IExtensionWorker> factory;
         private bool disposed;
+        private Exception? cleanupFailure;
         public ExtensionWorkerPool(int size, Func<IExtensionWorker> factory) { slots = new SemaphoreSlim(size, size); this.factory = factory; }
         public int[] ProcessIds { get { lock (sync) return workers.Select(w => w.ProcessId).Distinct().OrderBy(p => p).ToArray(); } }
         public JsonElement Call(string operation, object input)
@@ -39,8 +40,21 @@ namespace SiemensMCPServer.Mcp
         public void Dispose()
         {
             // The manager's exclusive generation lease guarantees calls have drained.
-            lock (sync) { if (disposed) return; disposed = true; foreach (var worker in workers) worker.Dispose(); workers.Clear(); idle.Clear(); }
-            slots.Dispose();
+            lock (sync) {
+                if (disposed) { if (cleanupFailure != null) throw cleanupFailure; return; }
+                disposed = true;
+                var failures = new List<Exception>();
+                foreach (var worker in workers.ToArray()) {
+                    try { worker.Dispose(); workers.Remove(worker); }
+                    catch (Exception ex) { failures.Add(ex); }
+                }
+                idle.Clear();
+                try { slots.Dispose(); } catch (Exception ex) { failures.Add(ex); }
+                if (failures.Count != 0) {
+                    cleanupFailure = new AggregateException("Extension pool cleanup is incomplete; retain its original resource evidence.", failures);
+                    throw cleanupFailure;
+                }
+            }
         }
     }
 }

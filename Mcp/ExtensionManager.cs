@@ -241,7 +241,20 @@ namespace SiemensMCPServer.Mcp
             public IExtensionWorker Worker = null!;
             public ExtensionWorkerPool Local = null!;
             public string Generation = Guid.NewGuid().ToString("N");
-            public void Dispose() { try { Local.Dispose(); } finally { Worker.Dispose(); } }
+            private bool disposed;
+            private Exception? cleanupFailure;
+            public void Dispose()
+            {
+                if (disposed) { if (cleanupFailure != null) throw cleanupFailure; return; }
+                disposed = true;
+                var failures = new List<Exception>();
+                try { Local.Dispose(); } catch (Exception ex) { failures.Add(ex); }
+                try { Worker.Dispose(); } catch (Exception ex) { failures.Add(ex); }
+                if (failures.Count != 0) {
+                    cleanupFailure = new AggregateException("Extension generation cleanup is incomplete.", failures);
+                    throw cleanupFailure;
+                }
+            }
         }
         private readonly string bundledSource, externalRoot, cacheRoot;
         private NativeAssetArchive? packed;
@@ -266,6 +279,8 @@ namespace SiemensMCPServer.Mcp
         private readonly Func<ExtensionBundle, IExtensionWorker> factory;
         private readonly Dictionary<string, Active> active = new Dictionary<string, Active>(StringComparer.Ordinal);
         private readonly object activation = new object();
+        private readonly HashSet<Active> retainedCleanup = new HashSet<Active>();
+        private Exception? cleanupFailure;
         private readonly ReaderWriterLockSlim generations = new ReaderWriterLockSlim(LockRecursionPolicy.SupportsRecursion);
         private readonly int localParallelism;
         private bool disposed;
@@ -277,8 +292,26 @@ namespace SiemensMCPServer.Mcp
         private T Read<T>(Func<T> action)
         {
             generations.EnterReadLock();
-            try { if (disposed) throw new ObjectDisposedException(nameof(ExtensionManager)); return action(); }
+            try { RequireUsable(); return action(); }
             finally { generations.ExitReadLock(); }
+        }
+        private void RequireUsable()
+        {
+            if (disposed) throw new ObjectDisposedException(nameof(ExtensionManager));
+            if (cleanupFailure != null) throw new InvalidOperationException("Extension cleanup is incomplete; inspect retained evidence before ending this root. No further extension work dispatched.", cleanupFailure);
+        }
+        private void Cleanup(IEnumerable<Active> values, Exception? original = null)
+        {
+            var failures = new List<Exception>();
+            if (original != null) failures.Add(original);
+            foreach (var value in values.Distinct().ToArray()) {
+                try { value.Dispose(); }
+                catch (Exception ex) { retainedCleanup.Add(value); failures.Add(ex); }
+            }
+            if (failures.Count == 0) return;
+            if (original != null && failures.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(original).Throw();
+            cleanupFailure = new AggregateException("Extension cleanup is incomplete; independent generations were drained and original failures retained.", failures);
+            throw cleanupFailure;
         }
         private Dictionary<string, string> Registry(string? root = null)
         {
@@ -320,7 +353,7 @@ namespace SiemensMCPServer.Mcp
                 File.WriteAllText(Path.Combine(staged, "activation.json"), JsonSerializer.Serialize(new { module, bundle.Manifest.Version, candidate.Generation, workerProcessId = candidate.Worker.ProcessId, bundle.ManifestSha256, sourceDirectory = source }, JsonDefaults.Options), new UTF8Encoding(false));
                 return candidate;
             }
-            catch { candidate.Dispose(); throw; }
+            catch (Exception ex) { Cleanup(new[] { candidate }, ex); throw; }
         }
         private Active Get(string module)
         {
@@ -365,17 +398,17 @@ namespace SiemensMCPServer.Mcp
         {
             generations.EnterWriteLock();
             try {
-            if (disposed) throw new ObjectDisposedException(nameof(ExtensionManager));
+            RequireUsable();
             var registry = Registry();
             string[] modules = module == "" ? new[] { "comfort", "unified", "plc" }.Concat(Registry(BundledRoot).Keys).Concat(registry.Keys).Concat(active.Keys).Distinct(StringComparer.Ordinal).ToArray() : new[] { module };
             var replacements = new Dictionary<string, Active>(StringComparer.Ordinal);
             try { foreach (string name in modules) replacements.Add(name, Load(name, registry)); }
-            catch { foreach (var candidate in replacements.Values) candidate.Dispose(); throw; }
+            catch (Exception ex) { Cleanup(replacements.Values, ex); throw; }
             // Only successful staged activation invalidates plans. Failed reload retains current workers/plans.
-            try { invalidatePreviews(); } catch { foreach (var candidate in replacements.Values) candidate.Dispose(); throw; }
+            try { invalidatePreviews(); } catch (Exception ex) { Cleanup(replacements.Values, ex); throw; }
             var previous = new List<Active>();
             foreach (var pair in replacements) { if (active.TryGetValue(pair.Key, out var old)) previous.Add(old); active[pair.Key] = pair.Value; }
-            foreach (var old in previous) old.Dispose();
+            Cleanup(previous);
             return new { reloaded = modules, hostProcessId = Process.GetCurrentProcess().Id, previewsInvalidated = true, projectChanged = false,
                 modules = modules.Select(Identity).ToArray() };
             } finally { generations.ExitWriteLock(); }
@@ -383,7 +416,15 @@ namespace SiemensMCPServer.Mcp
         public void Dispose()
         {
             generations.EnterWriteLock();
-            try { if (disposed) return; ResetWorkers(); packed?.Dispose(); disposed = true; }
+            try {
+                if (disposed) { if (cleanupFailure != null) throw cleanupFailure; return; }
+                disposed = true;
+                Exception? failure = null;
+                try { Cleanup(active.Values.Concat(retainedCleanup), cleanupFailure); } catch (Exception ex) { failure = ex; }
+                try { packed?.Dispose(); } catch (Exception ex) { failure = failure == null ? ex : new AggregateException(failure, ex); }
+                if (failure != null) { cleanupFailure = failure; throw failure; }
+                active.Clear(); retainedCleanup.Clear();
+            }
             finally { generations.ExitWriteLock(); }
         }
         internal void ResetWorkers()
@@ -391,7 +432,8 @@ namespace SiemensMCPServer.Mcp
             generations.EnterWriteLock();
             try {
                 if (disposed) throw new ObjectDisposedException(nameof(ExtensionManager));
-                foreach (var worker in active.Values) worker.Dispose();
+                if (cleanupFailure != null) throw cleanupFailure;
+                Cleanup(active.Values);
                 active.Clear();
             } finally { generations.ExitWriteLock(); }
         }
