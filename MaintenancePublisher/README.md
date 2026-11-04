@@ -40,6 +40,15 @@ receipt. It retains the full earlier acceptance chain and current installation
 checks. The approved launcher and publication body are unchanged; no new native
 engineering capability is accepted by this transition.
 
+The idle-worker gate supports only settled `26.1103.181203` to exact
+`26.1103.192012`, with `-IdleWorkers` and
+`Publish-ReviewedIdleWorkersMaintenance.ps1`. Its proof requires the default
+30-second retirement, confirmed original worker exits, a same-connection read
+with a fresh generation, explicit drain and EOF. The earlier premature
+observation remains a failure. The instantiated-native-session guard and GUI
+timeout bounds are included in the source/component review; this transition
+does not expand native engineering acceptance or change policy bytes.
+
 The library links the original V1/V2 validator and adds the exact publication
 checks through a partial class. Original checks and historical proof roles remain
 required. It does not replace or rebuild the tested runtime. The operator bundle

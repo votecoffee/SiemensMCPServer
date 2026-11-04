@@ -46,7 +46,8 @@ try {
     $casePublisher=$data.format -ceq 'siemens-exact-image-case-publisher-v1' -and $data.runtimePackageSha256 -ceq '46e083adf8961ef882a3168c07c2f32d5dffaf675fdb676ddf7e411424275e0d' -and $data.runtimeSourceCommit -ceq 'f880de8cc4a58f42410753ab3503e8d9548da702'
     $referencePublisher=$data.format -ceq 'siemens-exact-reference-read-publisher-v1' -and $data.runtimePackageSha256 -ceq '026db6344e096a6958d8fc9cd92acb9f2bb69efa4019f20fc295502bb34d2da4' -and $data.runtimeSourceCommit -ceq 'a04fa51bc662bc3e557e29ac84bb02b59eed952a'
     $idlePublisher=$data.format -ceq 'siemens-exact-idle-lifecycle-publisher-v1' -and $data.runtimePackageSha256 -ceq '1e8de29caa22631ce66c45c01ba02f125939f335e6a770049a8af227676459b2' -and $data.runtimeSourceCommit -ceq '02e99a6c1a4dc728f22848848b20edd3ceff8f60'
-    if((-not $oldPublisher -and -not $casePublisher -and -not $referencePublisher -and -not $idlePublisher) -or $data.entry -cne 'SiemensMCPServer.MaintenancePublisher.dll'){throw 'Unsupported publisher manifest'}
+    $idleWorkersPublisher=$data.format -ceq 'siemens-exact-idle-workers-publisher-v1' -and $data.runtimePackageSha256 -ceq 'a5e2cd69d020c9e5200a12e2ec69edcfcd0a1afcd22c6595d1142c71f14d3e98' -and $data.runtimeSourceCommit -ceq '60cf1fe938f0cf6d3bfafabbd403d9adb44ef373'
+    if((-not $oldPublisher -and -not $casePublisher -and -not $referencePublisher -and -not $idlePublisher -and -not $idleWorkersPublisher) -or $data.entry -cne 'SiemensMCPServer.MaintenancePublisher.dll'){throw 'Unsupported publisher manifest'}
     $names=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase);$total=0L
     if(@($data.files).Count -lt 2 -or @($data.files).Count -gt 32){throw 'Publisher inventory bound'}
     foreach($row in $data.files) {
