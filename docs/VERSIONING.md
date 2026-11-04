@@ -1,12 +1,12 @@
 # Application timestamp versions
 
-The latest fixed generated checkpoint is **26.1103.181203**, stamped in **America/New_York** from `2026-11-03T23:12:03.628934Z`, for idle request payload release, complete private-member departure checks and release of drained reference fences independently of retained memory charges. Its 31 focused lifecycle checks passed; installation and native acceptance remain separate. Existing reference-reader, case-identity, transport, automatic wakeup, EOF and native-domain evidence stays attributed to the packages actually tested. SDK, protocol, validation-rule and framework dependency versions remain separate. The stable launcher keeps its fixed ABI and approved executable identity.
+The latest fixed generated checkpoint is **26.1103.192012**, stamped in **America/New_York** from 2026-11-04T00:20:12.782112Z, for completed worker-frame release, neutral long-lived execution contexts and bounded automatic retirement of local-only execution. Its focused lifecycle/settings checks passed; installation and native acceptance remain separate. Existing native-domain evidence retains its original scope. The stable launcher keeps its fixed ABI and approved executable identity.
 
 | Identity | Current value | Rule |
 | --- | --- | --- |
-| Human/Product/Informational/MCP display | `26.1103.181203` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
-| Plugin/cache/package | `26.1103.181203` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
-| .NET Assembly/File | `26.1103.1812.3` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
+| Human/Product/Informational/MCP display | `26.1103.192012` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
+| Plugin/cache/package | `26.1103.192012` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
+| .NET Assembly/File | `26.1103.1920.12` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
 
 For example, display `26.0103.000507` has package identity `26.103.507` and assembly/file identity `26.103.5.7`. Midnight `00.0101.000000` maps to `0.101.0` / `0.101.0.0`. Calendar dates, leap years and clock ranges are validated. Comparisons normalize numeric components instead of comparing padded strings. The final `.NET` field retains seconds, so no second-level release information is lost. The six-digit clock is never used directly as a 16-bit assembly/file field.
 
