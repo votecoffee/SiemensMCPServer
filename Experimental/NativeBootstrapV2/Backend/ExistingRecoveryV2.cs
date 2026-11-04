@@ -12,7 +12,9 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
             var current = IndexOwner.Current();
             if (!context.Root.Same(lifetime.Root) || current.Pid != context.Root.Pid || current.CreationFileTime != context.Root.CreationFileTime || !NativeIndexWindows.SameImage(current.Image, context.Root.Image) || !NativeIndexWindows.SameImage(current.Image, Path.Combine(context.PhysicalRoot, BootstrapWireV2.LauncherName)) || !lifetime.DiscoveryChargeHeld) throw new InvalidDataException("Original admitted V2 process required.");
             var fence = NativeReferenceFence.Current ?? throw new InvalidDataException("Original reference participant missing.");
-            if (!NativeIndexWindows.SameImage(fence.Root, context.PhysicalRoot)) throw new InvalidDataException("Recovery must share the physical ledger.");
+            // AppDomain.BaseDirectory retains a trailing separator; the fence
+            // constructor trims it. Compare canonical directory spellings.
+            if (!string.Equals(fence.Root, Path.GetFullPath(context.PhysicalRoot).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Recovery must share the physical ledger.");
             using var policy = new NativeIndexWindows.FileLease(Path.Combine(context.PhysicalRoot, "settings", "safeguards.json"), true);
             policy.Read(1048576, out var pin);
             if (pin.Sha256 != context.PolicySha256) throw new IOException("Bootstrap policy changed.");
