@@ -73,3 +73,12 @@ failing regressions, 50 focused passing checks, the source audit and unchanged
 claim preimages. It preserves all approved launcher assets and the existing
 publication body. An independent exact source/operator review is required;
 publication and a useful final normal-route read remain separate.
+
+The worker-stdio cleanup gate supports only settled `26.1103.221022` to exact
+`26.1104.010313` (package `26.1104.10313`), with `-StdioCleanup` and
+`Publish-ReviewedStdioCleanupMaintenance.ps1`. It binds extracted prior-sequence
+controls, a separate owned harmless-helper failure, 51 passing focused checks,
+the complete source delta and independent review. Those controls are not an
+execution of the exact prior runtime binary. Original errors, unbound/blocked
+ownership gates, limits and approved launcher assets stay preserved. Final
+normal saved-data read/drain/EOF verification remains a separate step.
