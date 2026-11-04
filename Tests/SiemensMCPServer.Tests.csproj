@@ -88,8 +88,10 @@
     <Compile Include="../Shared/TextListDocument.cs" Link="TextListDocument.cs" />
     <Compile Include="../Shared/TextListStructure.cs" Link="TextListStructure.cs" />
     <Compile Include="../Shared/NativeXmlValidation.cs" Link="NativeXmlValidation.cs" />
+    <Compile Include="../Shared/NativeHandleFailure.cs" Link="NativeHandleFailure.cs" />
     <Compile Include="../Mcp/TextListWorkflow.cs" Link="TextListWorkflow.cs" />
     <Compile Include="../Mcp/ClassicTextListValidation.cs" Link="ClassicTextListValidation.cs" />
+    <Compile Include="../Mcp/ClassicScreenValidation.cs" Link="ClassicScreenValidation.cs" />
     <Compile Include="../Mcp/ClassicTextListEvidence.cs" Link="ClassicTextListEvidence.cs" />
     <Compile Include="../Mcp/NativeXmlStage.cs" Link="NativeXmlStage.cs" />
     <Compile Include="../Mcp/UnifiedObjectState.cs" Link="UnifiedObjectState.cs" />
@@ -98,6 +100,8 @@
     <Compile Include="../Mcp/UnifiedTextListNative.cs" Link="UnifiedTextListNative.cs" />
     <Compile Include="../Mcp/EngineeringModel.cs" Link="EngineeringModel.cs" />
     <Compile Include="../Mcp/EngineeringWorkflow.cs" Link="EngineeringWorkflow.cs" />
+    <Compile Include="../Mcp/EngineeringDeletionManifest.cs" Link="EngineeringDeletionManifest.cs" />
+    <Compile Include="../Mcp/DeletionReferenceAudit.cs" Link="DeletionReferenceAudit.cs" />
     <Compile Include="../Mcp/TransferFiles.cs" Link="TransferFiles.cs" />
     <Compile Include="../Mcp/TransferBundle.cs" Link="TransferBundle.cs" />
     <Compile Include="../Mcp/TransferManifest.cs" Link="TransferManifest.cs" />

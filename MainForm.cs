@@ -39,6 +39,7 @@ namespace SiemensMCPServer
         private EngineeringTransferPanel _engineeringPanel;
         private SoftwareReference _activeTarget;
         private HmiTarget _activeHmi;
+        private bool _classicImportStopped;
 
         public MainForm() : this(true) { }
 
@@ -808,6 +809,7 @@ namespace SiemensMCPServer
 
         private void ImportCompleteHmi()
         {
+            _classicImportStopped = false;
             if (!DesktopAllowed(GuardedOperation.Apply, _overwriteCheck.Checked)) return;
             if (_activeHmi == null || _project == null)
                 return;
@@ -852,6 +854,9 @@ namespace SiemensMCPServer
                 int ok = 0;
                 int failed = 0;
                 Log("Starting Complete HMI import <- " + root);
+
+                _classicImportStopped = false;
+                if (!PreflightClassicXml(Directory.GetFiles(root, "*.xml", SearchOption.AllDirectories))) return;
 
                 // Dependency-aware order for the exported classic HMI objects.
                 // Project graphics are required by graphic lists and many screen objects.
@@ -973,6 +978,7 @@ namespace SiemensMCPServer
 
         private void RunImportCategoryIfPresent(string name, string root, List<string> summary, ref int ok, ref int failed, Action<string> action)
         {
+            if (_classicImportStopped) { summary.Add("SKIP   " + name + " - stopped after earlier native failure; inspect before reattach/retry"); return; }
             string path = Path.Combine(root, name);
             if (!Directory.Exists(path))
             {
@@ -994,6 +1000,7 @@ namespace SiemensMCPServer
                 string detail = GetInnermostMessage(ex);
                 summary.Add("FAILED " + name + " - " + detail);
                 Log("  " + name + " FAILED: " + detail);
+                StopClassicImport(ex);
             }
         }
 
@@ -1005,6 +1012,7 @@ namespace SiemensMCPServer
                 try
                 {
                     RequireClassicImport(options);
+                    ValidateClassicXmlFile(file);
                     composition.Import(new FileInfo(file), options);
                     count++;
                     Log("  imported " + label + ": " + Path.GetFileName(file));
@@ -1025,6 +1033,7 @@ namespace SiemensMCPServer
             foreach (string file in Directory.GetFiles(sourcePath, "*.xml", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 RequireClassicImport(options);
+                ValidateClassicXmlFile(file);
                 composition.Import(new FileInfo(file), options);
                 count++;
                 Log("  imported " + label + ": " + Path.GetFileName(file));
@@ -1063,6 +1072,7 @@ namespace SiemensMCPServer
             foreach (string file in Directory.GetFiles(sourcePath, "*.xml", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 RequireClassicImport(options);
+                ValidateClassicXmlFile(file);
                 targetFolder.TagTables.Import(new FileInfo(file), options);
                 Log("  imported tag table: " + Path.GetFileName(file));
             }
@@ -1086,6 +1096,7 @@ namespace SiemensMCPServer
             foreach (string file in Directory.GetFiles(sourcePath, "*.xml", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 RequireClassicImport(options);
+                ValidateClassicXmlFile(file);
                 targetFolder.VBScripts.Import(new FileInfo(file), options);
                 Log("  imported VB script: " + Path.GetFileName(file));
             }
@@ -1109,6 +1120,7 @@ namespace SiemensMCPServer
             foreach (string file in Directory.GetFiles(sourcePath, "*.xml", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 RequireClassicImport(options);
+                ValidateClassicXmlFile(file);
                 targetFolder.ScreenTemplates.Import(new FileInfo(file), options);
                 Log("  imported screen template: " + Path.GetFileName(file));
             }
@@ -1132,6 +1144,7 @@ namespace SiemensMCPServer
             foreach (string file in Directory.GetFiles(sourcePath, "*.xml", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 RequireClassicImport(options);
+                ValidateClassicXmlFile(file);
                 targetFolder.ScreenPopups.Import(new FileInfo(file), options);
                 Log("  imported pop-up screen: " + Path.GetFileName(file));
             }
@@ -1155,6 +1168,7 @@ namespace SiemensMCPServer
             foreach (string file in Directory.GetFiles(sourcePath, "*.xml", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 RequireClassicImport(options);
+                ValidateClassicXmlFile(file);
                 targetFolder.Screens.Import(new FileInfo(file), options);
                 Log("  imported screen: " + Path.GetFileName(file));
             }
@@ -1174,6 +1188,7 @@ namespace SiemensMCPServer
 
         private void ImportScreensOnly()
         {
+            _classicImportStopped = false;
             if (!DesktopAllowed(GuardedOperation.Apply, _overwriteCheck.Checked)) return;
             if (_activeHmi == null || _project == null)
                 return;
@@ -1203,6 +1218,7 @@ namespace SiemensMCPServer
                     return;
                 }
 
+                if (!PreflightClassicXml(screenFiles)) return;
                 ImportOptions options = _overwriteCheck.Checked ? ImportOptions.Override : ImportOptions.None;
                 string modeText = _overwriteCheck.Checked ? "OVERWRITE existing screens" : "create only / do not overwrite existing screens";
 
@@ -1214,7 +1230,7 @@ namespace SiemensMCPServer
                     "Mode: " + modeText + Environment.NewLine + Environment.NewLine +
                     "Tag tables, text lists, scripts, graphics, templates, pop-ups, slide-ins, connections, cycles and the permanent area will NOT be imported." +
                     Environment.NewLine + Environment.NewLine +
-                    "Each screen is imported separately. A failed or cancelled screen is logged and the utility continues with the remaining screens." +
+                    "Each screen is imported separately. Import stops after a native failure or cancellation; inspect the retained outcomes before explicitly reattaching or preparing another import." +
                     Environment.NewLine + Environment.NewLine +
                     "The project will NOT be saved automatically. Continue?",
                     "Confirm Screens-Only import", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
@@ -1320,6 +1336,7 @@ namespace SiemensMCPServer
                 {
                     Log("  [" + index + "/" + total + "] importing screen: " + displayPath);
                     RequireClassicImport(options);
+                    ValidateClassicXmlFile(file);
                     targetFolder.Screens.Import(new FileInfo(file), options);
                     imported++;
                     summary.Add("OK     [" + index + "/" + total + "] " + displayPath);
@@ -1331,6 +1348,7 @@ namespace SiemensMCPServer
                     string detail = GetInnermostMessage(ex);
                     summary.Add("FAILED [" + index + "/" + total + "] " + displayPath + " - " + detail);
                     Log("  [" + index + "/" + total + "] FAILED: " + displayPath + " - " + detail);
+                    StopClassicImport(ex); return;
                 }
 
                 _log.Refresh();
@@ -1352,6 +1370,7 @@ namespace SiemensMCPServer
 
                     ImportScreenFolderResilientDynamic(child, directory, options, summary,
                         ref imported, ref failed, ref index, total, childRelative);
+                    if (_classicImportStopped) return;
                 }
                 catch (Exception ex)
                 {
@@ -1361,6 +1380,7 @@ namespace SiemensMCPServer
                     index += affected;
                     summary.Add("FAILED FOLDER " + childRelative + " - " + detail + " (" + affected + " screen file(s) skipped)");
                     Log("  screen folder FAILED: " + childRelative + " - " + detail + "; skipped " + affected + " screen file(s)");
+                    StopClassicImport(ex); return;
                 }
             }
         }
@@ -1385,6 +1405,7 @@ namespace SiemensMCPServer
 
         private void ImportScreens()
         {
+            _classicImportStopped = false;
             if (!DesktopAllowed(GuardedOperation.Apply, _overwriteCheck.Checked)) return;
             if (_activeHmi == null)
                 return;
@@ -1404,6 +1425,7 @@ namespace SiemensMCPServer
                 if (dialog.ShowDialog(this) != DialogResult.OK)
                     return;
 
+                if (!PreflightClassicXml(dialog.FileNames)) return;
                 ImportOptions options = _overwriteCheck.Checked ? ImportOptions.Override : ImportOptions.None;
                 if (_safeguards.Current().ConfirmDesktopImports && MessageBox.Show(this, "Import " + dialog.FileNames.Length + " screen file(s) into " + GetActiveHmiName() + "?\r\nOverwrite: " + _overwriteCheck.Checked + "\r\nThe project will remain unsaved.", "Review screen import", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 int imported = 0;
@@ -1421,6 +1443,7 @@ namespace SiemensMCPServer
                     {
                         failures.Add(Path.GetFileName(file) + ": " + ex.Message);
                         Log("IMPORT FAILED: " + file + Environment.NewLine + "  " + ex.Message);
+                        StopClassicImport(ex); break;
                     }
                 }
 
@@ -1453,6 +1476,7 @@ namespace SiemensMCPServer
             if (systemFolder != null)
             {
                 RequireClassicImport(options);
+                ValidateClassicXmlFile(file.FullName);
                 systemFolder.Screens.Import(file, options);
                 return;
             }
@@ -1461,6 +1485,7 @@ namespace SiemensMCPServer
             if (userFolder != null)
             {
                 RequireClassicImport(options);
+                ValidateClassicXmlFile(file.FullName);
                 userFolder.Screens.Import(file, options);
                 return;
             }
@@ -1536,8 +1561,37 @@ namespace SiemensMCPServer
             _log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + message + Environment.NewLine);
         }
 
+        private static void ValidateClassicXmlFile(string file)
+        {
+            var api = typeof(Project).Assembly.GetName().Version;
+            string version = "V" + api.Major + (api.Minor == 0 ? "" : "." + api.Minor);
+            NativeXmlValidation.Analyze(File.ReadAllBytes(file), version, screenConstraints: true).RequirePassed();
+        }
+        private bool PreflightClassicXml(IEnumerable<string> files)
+        {
+            try {
+                int count = 0;
+                foreach (string file in files) { if (++count > 10000) throw new InvalidDataException("XML preflight file bound exceeded."); ValidateClassicXmlFile(file); }
+                return true;
+            } catch (Exception ex) { ShowError("Import preflight failed before native dispatch.", ex); return false; }
+        }
+        private void InvalidateDisposedAttachment(Exception error)
+        {
+            if (!NativeHandleFailure.InvalidatesAttachment(error)) return;
+            ClearAttachment(); var previous = _portal; _portal = null;
+            try { if (previous != null) previous.Dispose(); }
+            catch (Exception cleanup) { Log("Openness detach remains uncertain: " + cleanup.Message); }
+            Log("Native attachment invalidated. Inspect TIA and explicitly attach again; the failed import will not be replayed.");
+        }
+        private void StopClassicImport(Exception error)
+        {
+            _classicImportStopped = true; InvalidateDisposedAttachment(error);
+            Log("Import stopped after failure. Earlier imports may have changed the unsaved project; inspect the per-object report. No automatic retry or save.");
+        }
+
         private void ShowError(string heading, Exception ex)
         {
+            InvalidateDisposedAttachment(ex);
             Log(heading + " " + ex.GetType().Name + ": " + ex.Message);
             MessageBox.Show(this, heading + Environment.NewLine + Environment.NewLine + ex.Message,
                 "TIA Openness error", MessageBoxButtons.OK, MessageBoxIcon.Error);

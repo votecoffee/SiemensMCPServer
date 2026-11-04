@@ -48,7 +48,7 @@ namespace SiemensMCPServer
             if (transfer && Family == "plc")
             {
                 string? state;
-                try { state = current.Owner.GetService<OnlineProvider>()?.State.ToString(); } catch { state = null; }
+                try { state = current.Owner.GetService<OnlineProvider>()?.State.ToString(); } catch (Exception error) when (!NativeHandleFailure.InvalidatesAttachment(error)) { state = null; }
                 PlcPolicy.RequireOffline(state);
             }
         }
@@ -103,13 +103,13 @@ namespace SiemensMCPServer
                     if (Directory.GetFiles(native, "*", SearchOption.AllDirectories).Length == 0) throw new InvalidOperationException("Native export produced no files.");
                     entries.Add(new TransferResource { Path = path, NativeType = state.NativeType, SourceDirectory = relative + "/native", ImportPath = state.CanImport ? path : ParentPath(path) });
                 }
-                catch (Exception ex) { failures.Add(new { path, error = ex.GetBaseException().Message }); }
+                catch (Exception ex) when (!NativeHandleFailure.InvalidatesAttachment(ex)) { failures.Add(new { path, error = ex.GetBaseException().Message }); }
                 return;
             }
             foreach (var child in state.Children)
             {
                 try { ExportNode(EngineeringNative.Resolve(node, child.Path.Substring(path.Length == 0 ? 0 : path.Length + 1)), child.Path, directory, entries, failures, ref count, depth + 1); }
-                catch (Exception ex) { failures.Add(new { path = child.Path, error = ex.GetBaseException().Message }); }
+                catch (Exception ex) when (!NativeHandleFailure.InvalidatesAttachment(ex)) { failures.Add(new { path = child.Path, error = ex.GetBaseException().Message }); }
             }
         }
 
@@ -151,7 +151,7 @@ namespace SiemensMCPServer
             {
                 object? target = null;
                 try { target = Resolve(resource.ImportPath); }
-                catch (InvalidOperationException) { ValidateMissingFolders(resource.ImportPath, snapshots); }
+                catch (InvalidOperationException error) when (!NativeHandleFailure.InvalidatesAttachment(error)) { ValidateMissingFolders(resource.ImportPath, snapshots); }
                 if (target != null) TransferNative.ValidateImport(target, TransferBundle.SafePath(candidate, resource.SourceDirectory), plan.Overwrite);
             }
             plan.ResourceCount = resources.Length;
@@ -199,7 +199,7 @@ namespace SiemensMCPServer
             foreach (string part in path.Split('/'))
             {
                 current = EngineeringNative.Join(current, part);
-                if (!missing) { try { Resolve(current); continue; } catch (InvalidOperationException) { missing = true; } }
+                if (!missing) { try { Resolve(current); continue; } catch (InvalidOperationException error) when (!NativeHandleFailure.InvalidatesAttachment(error)) { missing = true; } }
                 // A missing named folder may have navigator properties/compositions underneath it.
                 if (part.StartsWith("n:", StringComparison.Ordinal))
                 {

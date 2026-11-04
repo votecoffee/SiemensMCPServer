@@ -109,14 +109,14 @@ namespace SiemensMCPServer.Mcp
                 if (descriptor.Route != route || descriptor.Preview) throw new InvalidOperationException("Extension route changed; inspect its current schema before retrying.");
                 var arguments = Arguments(argumentsJson);
                 object data;
-                if (route == "plcRead" && module == "plc") data = EnsureSession().ReadPlcExtension(operation, descriptor.SnapshotKind, arguments);
-                else if (route == "projectRead" && module == "project") data = EnsureSession().ReadProjectExtension(operation, descriptor.SnapshotKind, arguments);
+                if (route == "plcRead" && module == "plc") data = RunWithSession(s => s.ReadPlcExtension(operation, descriptor.SnapshotKind, arguments));
+                else if (route == "projectRead" && module == "project") data = RunWithSession(s => s.ReadProjectExtension(operation, descriptor.SnapshotKind, arguments));
                 else throw new ArgumentException("This extension operation has no read route.");
                 return (object)new { extension = extensions.Identity(module), data };
             }, token, module + "/" + operation).ConfigureAwait(false);
         }
         public Task<object> PreviewExtension(string module, string operation, string targetId, string path, string fingerprint, string argumentsJson, CancellationToken token)
-            => Enqueue(() => EnsureSession().PreviewExtension(module, operation, targetId, path, fingerprint, Arguments(argumentsJson)), token);
+            => Enqueue(() => RunWithSession(s => s.PreviewExtension(module, operation, targetId, path, fingerprint, Arguments(argumentsJson))), token);
 
         public Task<object> Versions(CancellationToken token) => Enqueue(() => (object)new {
             referencedApi = TiaPortalAssemblyResolver.ReferencedApiVersion,
@@ -158,9 +158,15 @@ namespace SiemensMCPServer.Mcp
                     : operationName == "Reopen" ? GuardedOperation.Reopen : GuardedOperation.Apply;
                 safeguards.Current().Require(kind, mcp: true);
             }
-            return operation(EnsureSession());
+            return RunWithSession(operation);
         }, token, operationName);
 
+        private object RunWithSession(Func<IHmiSession, object> operation)
+            => NativeHandleFailure.Run(() => operation(EnsureSession()), error => {
+                // Clear the cached session first. Disposal only detaches our
+                // Openness handle; it never closes/restarts the user's TIA.
+                var invalid = session; session = null; invalid?.Dispose();
+            });
         private IHmiSession EnsureSession()
         {
             if (session != null) return session;

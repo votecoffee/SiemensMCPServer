@@ -46,6 +46,7 @@ namespace SiemensMCPServer.Mcp
                 var xml = Directory.GetFiles(directory, "*.xml", SearchOption.TopDirectoryOnly);
                 if (xml.Length != 1) throw new ArgumentException("Classic import requires exactly one top-level resource XML and any required sidecars.");
                 TransferFiles.ValidateXmlCompanions(directory);
+                ValidateNativeXml(xml[0]);
                 bool textLists = node.GetType().FullName == "Siemens.Engineering.Hmi.TextGraphicList.TextListComposition";
                 if (textLists) ValidateTextList(xml[0]);
                 if (node.GetType().FullName!.StartsWith("Siemens.Engineering.Hmi.Cycle.", StringComparison.Ordinal))
@@ -110,6 +111,7 @@ namespace SiemensMCPServer.Mcp
                 var files = Directory.GetFiles(directory, "*.xml", SearchOption.TopDirectoryOnly);
                 if (files.Length != 1) throw new ArgumentException("Classic import requires exactly one top-level XML resource plus sidecars.");
                 TransferFiles.ValidateXmlCompanions(directory);
+                ValidateNativeXml(files[0]);
                 if (node.GetType().FullName == "Siemens.Engineering.Hmi.TextGraphicList.TextListComposition") ValidateTextList(files[0]);
                 if (!skipExistingCycles && node.GetType().FullName!.StartsWith("Siemens.Engineering.Hmi.Cycle.", StringComparison.Ordinal))
                 {
@@ -122,7 +124,12 @@ namespace SiemensMCPServer.Mcp
         {
             var version = typeof(Project).Assembly.GetName().Version;
             bool known = version.Major == 15 && version.Minor == 1;
-            NativeXmlValidation.Analyze(File.ReadAllBytes(file), known ? "V15.1" : "", known).RequirePassed();
+            NativeXmlValidation.Analyze(File.ReadAllBytes(file), known ? "V15.1" : "", known, screenConstraints: true).RequirePassed();
+        }
+        private static void ValidateNativeXml(string file)
+        {
+            var version = typeof(Project).Assembly.GetName().Version;
+            NativeXmlValidation.Analyze(File.ReadAllBytes(file), "V" + version.Major + (version.Minor == 0 ? "" : "." + version.Minor), screenConstraints: true).RequirePassed();
         }
     }
 }

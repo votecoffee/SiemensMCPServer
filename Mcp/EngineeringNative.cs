@@ -97,11 +97,11 @@ namespace SiemensMCPServer.Mcp
         internal static EngineeringSnapshot Read(object node, string targetId, string path)
         {
             var state = new EngineeringSnapshot { TargetId = targetId, Path = path, NativeType = node.GetType().FullName!,
-                CanDelete = path.Length != 0 && !path.Split('/').Last().StartsWith("p:", StringComparison.Ordinal) && !Protected(node) && node.GetType().GetMethod("Delete", Type.EmptyTypes) != null,
+                CanDelete = path.Length != 0 && !path.Split('/').Last().StartsWith("p:", StringComparison.Ordinal) && !Protected(node) && node.GetType().Name.IndexOf("PermanentArea", StringComparison.OrdinalIgnoreCase) < 0 && node.GetType().Name.IndexOf("ScreenOverview", StringComparison.OrdinalIgnoreCase) < 0 && node.GetType().GetMethod("Delete", Type.EmptyTypes) != null,
                 CanExport = TransferNative.ExportMethod(node) != null, CanImport = TransferNative.ImportMethod(node) != null };
             var errors = new List<string>();
             try { state.Children = Children(node, "").Select(c => new EngineeringChild { Path = Join(path, c.Key), Label = c.Key, NativeType = c.Value.GetType().FullName! }).ToArray(); }
-            catch (Exception ex) { errors.Add("children: " + ex.GetBaseException().Message); }
+            catch (Exception ex) when (!NativeHandleFailure.InvalidatesAttachment(ex)) { errors.Add("children: " + ex.GetBaseException().Message); }
             var values = new Dictionary<string, EngineeringValue>(StringComparer.Ordinal);
             var unsupported = new List<string>();
             if (node is IEngineeringObject engineering)
@@ -118,14 +118,14 @@ namespace SiemensMCPServer.Mcp
                         if (!AddValue(values, node, info.Name, engineering.GetAttribute(info.Name), (info.AccessMode & EngineeringAttributeAccessMode.Write) != 0, types.Length == 1 ? types[0] : null))
                             unsupported.Add(info.Name + ": " + string.Join(" | ", supported.Select(t => t.FullName)));
                     }
-                    catch (Exception ex) { errors.Add(info.Name + ": " + ex.GetBaseException().Message); }
+                    catch (Exception ex) when (!NativeHandleFailure.InvalidatesAttachment(ex)) { errors.Add(info.Name + ": " + ex.GetBaseException().Message); }
                 }
             }
             foreach (var prop in node.GetType().GetProperties().OrderBy(p => p.Name, StringComparer.Ordinal))
             {
                 if (!prop.CanRead || prop.GetIndexParameters().Length != 0 || values.ContainsKey(prop.Name) || !EngineeringCodec.Supports(prop.PropertyType)) continue;
                 try { AddValue(values, node, prop.Name, prop.GetValue(node, null), prop.GetSetMethod(false) != null, prop.PropertyType); }
-                catch (Exception ex) { errors.Add(prop.Name + ": " + ex.GetBaseException().Message); }
+                catch (Exception ex) when (!NativeHandleFailure.InvalidatesAttachment(ex)) { errors.Add(prop.Name + ": " + ex.GetBaseException().Message); }
             }
             state.Attributes = values.Values.OrderBy(v => v.Name, StringComparer.Ordinal).ToArray();
             state.UnsupportedAttributes = unsupported.OrderBy(n => n, StringComparer.Ordinal).ToArray();
@@ -134,7 +134,7 @@ namespace SiemensMCPServer.Mcp
                 try { state.Creations = comp.IsReadOnly ? Array.Empty<EngineeringCreation>() : comp.GetCreationInfos().Select(c => new EngineeringCreation {
                     NativeType = c.Type.FullName!, Parameters = c.ParameterInfos.Select(p => Parameter(node, c.Type, p)).ToArray()
                 }).OrderBy(c => c.NativeType, StringComparer.Ordinal).ToArray(); }
-                catch (Exception ex) { errors.Add("creation metadata: " + ex.GetBaseException().Message); }
+                catch (Exception ex) when (!NativeHandleFailure.InvalidatesAttachment(ex)) { errors.Add("creation metadata: " + ex.GetBaseException().Message); }
             }
             state.Errors = errors.ToArray();
             return state;

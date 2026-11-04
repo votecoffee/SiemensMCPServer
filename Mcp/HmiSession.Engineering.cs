@@ -37,7 +37,9 @@ namespace SiemensMCPServer.Mcp
         public object PreviewEngineering(string action, string targetId, string path, string fingerprint, EngineeringEdit[]? edits,
             string nativeType, CreationArgument[]? arguments, string sourceDirectory, bool overwrite)
         {
-            CheckProject(); return engineeringWorkflow!.Preview(action, targetId, path, fingerprint, edits, nativeType, arguments, sourceDirectory, overwrite);
+            CheckProject();
+            if (action == "delete" && sourceDirectory.Length != 0) RequireExpectedPath(EngineeringDeletionManifest.Read(sourceDirectory).ProjectPath);
+            return engineeringWorkflow!.Preview(action, targetId, path, fingerprint, edits, nativeType, arguments, sourceDirectory, overwrite);
         }
         public object ApplyEngineeringPlan(string planId, string candidateSha256) { CheckProject(); return engineeringWorkflow!.Apply(planId, candidateSha256); }
         public object ValidateImport(EngineeringPlan plan)
@@ -59,7 +61,7 @@ namespace SiemensMCPServer.Mcp
                     throw new InvalidOperationException("Bundle imports outside the selected subtree.");
                 object? target = null;
                 try { target = ResolveEngineering(plan.Before.TargetId, resource.ImportPath); }
-                catch (InvalidOperationException) { /* Missing folder hierarchy is checked and created inside the transaction. */ }
+                catch (InvalidOperationException error) when (!NativeHandleFailure.InvalidatesAttachment(error)) { /* Missing folder hierarchy is checked and created inside the transaction. */ }
                 if (target != null) TransferNative.ValidateImport(target, TransferBundle.SafePath(directory, resource.SourceDirectory), plan.Overwrite, skipExistingCycles: true);
             }
             return resources;
@@ -88,7 +90,7 @@ namespace SiemensMCPServer.Mcp
             if (path == "" && FindEngineeringReference(targetId).Family != "plc")
             {
                 try { ExportNode(ResolveEngineering(targetId, "$projectGraphics"), "$projectGraphics", directory, entries, failures, ref count, 0); }
-                catch (Exception ex) { failures.Add(new { path = "$projectGraphics", error = ex.GetBaseException().Message }); }
+                catch (Exception ex) when (!NativeHandleFailure.InvalidatesAttachment(ex)) { failures.Add(new { path = "$projectGraphics", error = ex.GetBaseException().Message }); }
             }
             File.WriteAllText(Path.Combine(directory, "export-index.json"), JsonSerializer.Serialize(new { format = "tia-engineering-export-v1", family = FindEngineeringReference(targetId).Family, targetId, path, entries, failures }, JsonDefaults.Options), new UTF8Encoding(false));
             var files = TransferFiles.Inventory(directory);
@@ -112,7 +114,7 @@ namespace SiemensMCPServer.Mcp
                     if (Directory.GetFiles(Path.Combine(target, "native"), "*", SearchOption.AllDirectories).Length != 0)
                         entries.Add(new { path, nativeType = state.NativeType, sourceDirectory = relative + "/native", importPath = state.CanImport ? path : ParentPath(path) });
                 }
-                catch (Exception ex) { failures.Add(new { path, error = ex.GetBaseException().Message }); }
+                catch (Exception ex) { if (NativeHandleFailure.InvalidatesAttachment(ex)) throw; failures.Add(new { path, error = ex.GetBaseException().Message }); }
                 return;
             }
             foreach (var child in state.Children)
@@ -123,7 +125,7 @@ namespace SiemensMCPServer.Mcp
                     object native = EngineeringNative.Children(node, "").Single(c => c.Key == key).Value;
                     ExportNode(native, child.Path, directory, entries, failures, ref count, depth + 1);
                 }
-                catch (Exception ex) { failures.Add(new { path = child.Path, error = ex.GetBaseException().Message }); }
+                catch (Exception ex) { if (NativeHandleFailure.InvalidatesAttachment(ex)) throw; failures.Add(new { path = child.Path, error = ex.GetBaseException().Message }); }
             }
         }
         private static string ParentPath(string path) { int i = path.LastIndexOf('/'); return i < 0 ? "" : path.Substring(0, i); }
@@ -134,11 +136,33 @@ namespace SiemensMCPServer.Mcp
                 CheckProject(); RequireOfflineIfPlc(plan.Before.TargetId); object node = ResolveEngineering(plan.Before.TargetId, plan.Before.Path);
                 var current = ReadEngineering(plan.Before.TargetId, plan.Before.Path);
                 if (current.Fingerprint != plan.Before.Fingerprint) throw new InvalidOperationException("Object changed since preview; read it again.");
-                if (plan.Action == "import" || plan.Action == "bundle" || plan.Action == "delete" || plan.Action == "source")
+                if (plan.Action == "import" || plan.Action == "bundle" || plan.Action == "delete" && plan.Deletions.Length == 0 || plan.Action == "source")
                 {
                     string baseline = Path.Combine(plan.Directory, "apply-baseline");
                     ExportEngineering(plan.Before.TargetId, plan.Before.Path, baseline, true);
                     if (TransferFiles.SemanticHash(baseline) != plan.BaselineHash) throw new InvalidOperationException("Native resource content changed since preview.");
+                }
+                if (plan.Action == "delete") {
+                    var initialTargets = plan.Deletions.Length == 0 ? new[] { plan.Before } : plan.Deletions.Select(d => d.Before).ToArray();
+                    var initialOutcomes = initialTargets.Select(t => (object)new { path = t.Path, nativeType = t.NativeType, state = "not-dispatched" }).ToList();
+                    string outcomeFile = Path.Combine(plan.Directory, "deletion-outcomes.json");
+                    File.WriteAllText(outcomeFile, JsonSerializer.Serialize(initialOutcomes, JsonDefaults.Options), new UTF8Encoding(false));
+                    if (plan.DeletionManifest != null) RequireExpectedPath(plan.DeletionManifest.ProjectPath);
+                    for (int n = 0; n < plan.Deletions.Length; n++) {
+                        var deletion = plan.Deletions[n];
+                        try {
+                            EngineeringDeletionManifest.Match(deletion.Target, ReadEngineering(plan.Before.TargetId, deletion.Target.Path));
+                            string baseline = Path.Combine(plan.Directory, "apply-baseline", n.ToString("D3"));
+                            ExportEngineering(plan.Before.TargetId, deletion.Target.Path, baseline, true);
+                            if (TransferFiles.SemanticHash(baseline) != deletion.BaselineHash) throw new InvalidOperationException("Deletion resource changed since preview: " + deletion.Target.Path);
+                        } catch (Exception error) {
+                            initialOutcomes[n] = new { path = deletion.Target.Path, nativeType = deletion.Target.NativeType, state = "not-dispatched-stale-or-invalid", error = error.GetBaseException().Message };
+                            File.WriteAllText(outcomeFile, JsonSerializer.Serialize(initialOutcomes, JsonDefaults.Options), new UTF8Encoding(false)); throw;
+                        }
+                    }
+                    safeguards().Require(GuardedOperation.Archive, mcp: true);
+                    object archive = ArchiveSavedUnderExclusive(Path.Combine(plan.Directory, "deletion-project-archive"));
+                    File.WriteAllText(Path.Combine(plan.Directory, "deletion-restoration.json"), JsonSerializer.Serialize(archive, JsonDefaults.Options), new UTF8Encoding(false));
                 }
                 object result;
                 using (var transaction = exclusive.Transaction(project!, "HMI " + plan.Action))
@@ -146,6 +170,7 @@ namespace SiemensMCPServer.Mcp
                     switch (plan.Action)
                     {
                         case "edit":
+                            plan.NativeDispatchEntered = true;
                             EngineeringNative.Write(node, current, plan.Candidate!);
                             var after = EngineeringNative.Read(node, current.TargetId, current.Path);
                             if (after.ReadbackFingerprint != plan.Candidate!.ReadbackFingerprint) throw new InvalidOperationException("Native authored-field readback differs from preview; transaction not committed.");
@@ -157,6 +182,7 @@ namespace SiemensMCPServer.Mcp
                             }
                             result = new { fingerprint = after.Fingerprint, state = after }; break;
                         case "create":
+                            plan.NativeDispatchEntered = true;
                             object created = EngineeringNative.Create(node, current, plan.NativeType, plan.Arguments);
                             var children = EngineeringNative.Children(node, "");
                             if (children.Count != current.Children.Length + 1) throw new InvalidOperationException("Creation did not add exactly one child.");
@@ -165,28 +191,21 @@ namespace SiemensMCPServer.Mcp
                             if (createdState.Errors.Length != 0) throw new InvalidOperationException("Created object could not be fully inspected.");
                             result = new { createdPath = createdState.Path, state = createdState, fingerprint = createdState.Fingerprint }; break;
                         case "delete":
-                            if (!current.CanDelete) throw new InvalidOperationException("Object is not deletable.");
-                            object parent = ResolveEngineering(current.TargetId, ParentPath(current.Path));
-                            var composition = parent as IEngineeringComposition ?? throw new InvalidOperationException("Deletion requires a composition member.");
-                            int oldCount = composition.Count;
-                            node.GetType().GetMethod("Delete", Type.EmptyTypes)!.Invoke(node, null);
-                            // Do not pass a destroyed native handle back into Contains().
-                            string deletedKey = current.Path.Split('/').Last();
-                            var remaining = EngineeringNative.Children(composition, "");
-                            if (composition.Count != oldCount - 1 || (!deletedKey.StartsWith("i:", StringComparison.Ordinal) && remaining.Any(c => c.Key == deletedKey)))
-                                throw new InvalidOperationException("Deletion readback failed.");
-                            result = new { deletedPath = current.Path, remainingMembers = composition.Count }; break;
+                            result = DeleteReviewedTargets(plan); break;
                         case "import":
+                            plan.NativeDispatchEntered = true;
                             TransferNative.Import(node, Path.Combine(plan.Directory, "candidate-files"), plan.Overwrite, evidenceRoot: plan.Directory);
                             var imported = ReadEngineering(current.TargetId, current.Path);
                             if (imported.Errors.Length != 0) throw new InvalidOperationException("Import readback could not be inspected.");
                             ExportEngineering(current.TargetId, current.Path, Path.Combine(plan.Directory, "after-export"), true);
                             result = new { nativeImportAccepted = true, contentEquality = "not asserted; inspect after-export and compile diagnostics", state = imported, fingerprint = imported.Fingerprint }; break;
                         case "bundle":
+                            plan.NativeDispatchEntered = true;
                             result = ImportBundle(plan);
                             ExportEngineering(current.TargetId, current.Path, Path.Combine(plan.Directory, "after-export"), true);
                             break;
                         case "source":
+                            plan.NativeDispatchEntered = true;
                             result = GeneratePlcSource(plan);
                             ExportEngineering(current.TargetId, current.Path, Path.Combine(plan.Directory, "after-export"), true);
                             break;
@@ -195,8 +214,51 @@ namespace SiemensMCPServer.Mcp
                     if (exclusive.IsCancellationRequested || !transaction.CanCommit) throw new InvalidOperationException("Transaction cancelled or cannot commit.");
                     transaction.CommitOnDispose();
                 }
+                if (plan.Action == "delete") File.WriteAllText(Path.Combine(plan.Directory, "deletion-transaction.json"), JsonSerializer.Serialize(new { state = "commit-requested-and-native-transaction-dispose-returned", projectSaved = false, compilePerformed = false, downloadPerformed = false }, JsonDefaults.Options), new UTF8Encoding(false));
                 return result;
             }
+        }
+        public object DeletionProjectIdentity(string targetId)
+        {
+            CheckProject(); FindEngineeringReference(targetId);
+            return new { projectPath, processId, targetId, apiVersion = typeof(Project).Assembly.GetName().Version?.ToString() };
+        }
+        public object AuditDeletionReferences(string targetId, EngineeringSnapshot[] targets, string directory)
+        {
+            if (FindEngineeringReference(targetId).Family == "plc") return new { scope = "HMI reference audit does not certify PLC deletion dependencies." };
+            object export = ExportEngineering(targetId, "", directory, false);
+            return new { export, references = DeletionReferenceAudit.Scan(directory, targets) };
+        }
+        private object DeleteReviewedTargets(EngineeringPlan plan)
+        {
+            var targets = plan.Deletions.Length == 0 ? new[] { plan.Before } : plan.Deletions.Select(d => d.Before).ToArray();
+            var outcomes = targets.Select(t => (object)new { path = t.Path, nativeType = t.NativeType, state = "not-dispatched" }).ToList();
+            string journal = Path.Combine(plan.Directory, "deletion-outcomes.json");
+            File.WriteAllText(journal, JsonSerializer.Serialize(outcomes, JsonDefaults.Options), new UTF8Encoding(false));
+            for (int index = 0; index < targets.Length; index++) {
+                var expected = targets[index]; bool dispatched = false;
+                try {
+                    object native = ResolveEngineering(expected.TargetId, expected.Path);
+                    var current = ReadEngineering(expected.TargetId, expected.Path);
+                    if (!current.CanDelete || current.Fingerprint != expected.Fingerprint || current.NativeType != expected.NativeType) throw new InvalidOperationException("Deletion target changed: " + expected.Path);
+                    object parent = ResolveEngineering(current.TargetId, ParentPath(current.Path));
+                    var composition = parent as IEngineeringComposition ?? throw new InvalidOperationException("Deletion requires a composition member.");
+                    int oldCount = composition.Count;
+                    outcomes[index] = new { path = expected.Path, nativeType = expected.NativeType, state = "dispatch-started; native/transaction outcome unknown" };
+                    File.WriteAllText(journal, JsonSerializer.Serialize(outcomes, JsonDefaults.Options), new UTF8Encoding(false));
+                    plan.NativeDispatchEntered = true; dispatched = true;
+                    native.GetType().GetMethod("Delete", Type.EmptyTypes)!.Invoke(native, null);
+                    string deletedKey = current.Path.Split('/').Last();
+                    var remaining = EngineeringNative.Children(composition, "");
+                    if (composition.Count != oldCount - 1 || !deletedKey.StartsWith("i:", StringComparison.Ordinal) && remaining.Any(c => c.Key == deletedKey)) throw new InvalidOperationException("Deletion readback failed.");
+                    outcomes[index] = new { path = expected.Path, nativeType = expected.NativeType, state = "delete-returned-and-absence-checked; transaction outcome pending", remainingMembers = composition.Count };
+                } catch (Exception error) {
+                    outcomes[index] = new { path = expected.Path, nativeType = expected.NativeType, state = dispatched ? "native-outcome-needs-inspection" : "not-dispatched-stale-or-invalid", error = error.GetBaseException().Message };
+                    File.WriteAllText(journal, JsonSerializer.Serialize(outcomes, JsonDefaults.Options), new UTF8Encoding(false)); throw;
+                }
+                File.WriteAllText(journal, JsonSerializer.Serialize(outcomes, JsonDefaults.Options), new UTF8Encoding(false));
+            }
+            return new { outcomes, restorationArchiveReceipt = "deletion-restoration.json", projectSaved = false, compileRequired = true };
         }
         private object ImportBundle(EngineeringPlan plan)
         {

@@ -72,6 +72,7 @@
     <Compile Include="Shared\TextListDocument.cs" />
     <Compile Include="Shared\TextListStructure.cs" />
     <Compile Include="Shared\NativeXmlValidation.cs" />
+    <Compile Include="Shared\NativeHandleFailure.cs" />
     <Compile Include="Shared\DesktopTransferSelection.cs" />
     <!-- Share the native transfer adapters with MCP without starting or referencing its host. -->
     <Compile Include="Mcp\EngineeringNative.cs" />

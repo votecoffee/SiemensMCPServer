@@ -209,3 +209,5 @@ The packaging script emits a fresh ZIP and SHA-256 file under `artifacts/`, with
 See [validation status](NATIVE-ACCEPTANCE.md) for public native-testing scope and outstanding boundaries. Support must be verified for the selected operation, API and device; earlier checks do not certify every release or project. Unified text lists require an API exposing the paired-YAML methods and verification of both files. Builds, API inspection and offline tests do not establish native project or runtime acceptance. Keep project-specific evidence outside the public repository or under the ignored `.local/` directory.
 
 An API application can reuse these tools through an MCP client and route OpenAI function calls to it. This package does not include a model-calling application or a public HTTP endpoint.
+
+Current source adds [classic screen preflight](../docs/CLASSIC-SCREEN-VALIDATION.md) and [explicit HMI deletion manifests](../docs/HMI-DELETION.md). These use the Comfort feature worker and existing object-plan tools. Native importer/session changes require a separately reviewed host deployment; offline/build checks do not establish installed or native acceptance.

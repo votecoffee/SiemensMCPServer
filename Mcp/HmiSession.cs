@@ -11,7 +11,7 @@ using SiemensMCPServer.Extensions;
 namespace SiemensMCPServer.Mcp
 {
     // All methods run on the runtime's single STA thread. No UI objects are required.
-    internal sealed partial class HmiSession : IHmiSession, ITextListBackend, ITextListStagingEvidence, IUnifiedBackend, IEngineeringBackend, IClassicResourceBackend
+    internal sealed partial class HmiSession : IHmiSession, ITextListBackend, ITextListStagingEvidence, IUnifiedBackend, IEngineeringBackend, IEngineeringDeletionAudit, IClassicResourceBackend
     {
         private TiaPortal? portal;
         private Project? project;
@@ -326,23 +326,24 @@ namespace SiemensMCPServer.Mcp
 
         public object Archive(string expectedProjectPath)
         {
-            CheckProject();
-            RequireExpectedPath(expectedProjectPath);
+            CheckProject(); RequireExpectedPath(expectedProjectPath);
             string directory = Path.Combine(artifactRoot, "project-archives", Guid.NewGuid().ToString("N"));
-            string fileName = "project-backup.z" + Path.GetExtension(projectPath!).Substring(1);
             using (var exclusive = portal!.ExclusiveAccess("Codex archive saved project"))
+                return ArchiveSavedUnderExclusive(directory);
+        }
+        private object ArchiveSavedUnderExclusive(string directory)
+        {
+            string fileName = "project-backup.z" + Path.GetExtension(projectPath!).Substring(1);
+            CheckProject();
+            if (project!.IsModified) throw new InvalidOperationException("Project has unsaved changes. Save within the user's authorization before archiving.");
+            Directory.CreateDirectory(directory);
+            // Reuse private physical short-directory ownership for binary output;
+            // no XML read/write/validation is involved. Packaged Windows TEMP
+            // can itself exceed V15.1's 143-character archive limit.
+            using (var staging = NativeXmlStage.Create(fileName, maximumPath: 143))
             {
-                CheckProject();
-                if (project!.IsModified) throw new InvalidOperationException("Project has unsaved changes. Save within the user's authorization before archiving.");
-                Directory.CreateDirectory(directory);
-                // Reuse private physical short-directory ownership for binary output;
-                // no XML read/write/validation is involved. Packaged Windows TEMP
-                // can itself exceed V15.1's 143-character archive limit.
-                using (var staging = NativeXmlStage.Create(fileName, maximumPath: 143))
-                {
-                    project.Archive(new DirectoryInfo(staging.NativeDirectory), fileName, ProjectArchivationMode.Compressed);
-                    File.Move(staging.Report.NativePath, Path.Combine(directory, fileName));
-                }
+                project.Archive(new DirectoryInfo(staging.NativeDirectory), fileName, ProjectArchivationMode.Compressed);
+                File.Move(staging.Report.NativePath, Path.Combine(directory, fileName));
             }
             string path = Path.Combine(directory, fileName);
             if (!File.Exists(path)) throw new IOException("Siemens did not create the expected project archive: " + path);

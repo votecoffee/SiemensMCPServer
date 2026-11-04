@@ -22,7 +22,7 @@ namespace SiemensMCPServer
     internal sealed class HmiValidationReport
     {
         public string Profile { get; set; } = "";
-        public string RuleSetVersion { get; set; } = "1.1.0";
+        public string RuleSetVersion { get; set; } = "1.2.0";
         public string ToolVersion { get; set; } = AppRelease.Identity(typeof(HmiValidationReport).Assembly);
         public string TargetVersion { get; set; } = "";
         public string SourceSha256 { get; set; } = "";
@@ -64,7 +64,7 @@ namespace SiemensMCPServer
             return decoder.GetString(bytes, bom, bytes.Length - bom);
         }
 
-        public static HmiValidationReport Analyze(byte[] bytes, string targetVersion = "", bool textListMetadata = false)
+        public static HmiValidationReport Analyze(byte[] bytes, string targetVersion = "", bool textListMetadata = false, bool screenConstraints = false)
         {
             var report = new HmiValidationReport { Profile = textListMetadata ? "siemens.classic-text-list.native-metadata" : "siemens.native-xml.encoding", TargetVersion = targetVersion };
             if (bytes != null) report.SourceSha256 = TextListDocument.Hash(bytes);
@@ -92,6 +92,7 @@ namespace SiemensMCPServer
                 report.Add("xml.well-formed", "passed", "Bounded XML parsed without external entities.", "/");
             }
             catch (XmlException ex) { report.Add("xml.well-formed", "failed", ex.Message, "line " + ex.LineNumber + ":" + ex.LinePosition); return report; }
+            if (screenConstraints) ValidateScreenConstraints(document, report, targetVersion);
             if (!textListMetadata) return report;
             if (targetVersion != "V15.1") report.Add("metadata.profile", "unsupported", "The native TextLists metadata profile is scoped to V15.1; other target versions require separate acceptance.", "/Document/Engineering");
             var root = document.Root;
@@ -138,6 +139,35 @@ namespace SiemensMCPServer
         {
             Analyze(bytes).RequirePassed();
             return Decode(bytes, out _, out _);
+        }
+
+        private static void ValidateScreenConstraints(XDocument document, HmiValidationReport report, string targetVersion)
+        {
+            if (!document.Descendants().Any(e => e.Name.LocalName.StartsWith("Hmi.Screen.", StringComparison.Ordinal))) return;
+            foreach (var ids in document.Descendants().Attributes("ID").GroupBy(a => a.Value, StringComparer.Ordinal).Where(g => g.Key.Length == 0 || g.Count() > 1))
+                report.Add("screen.unique-ids", "failed", "Duplicate or empty native XML ID: " + ids.Key, "/Document//*[@ID]");
+            if (!report.Checks.Any(c => c.Id == "screen.unique-ids")) report.Add("screen.unique-ids", "passed", "Native IDs are unique within this screen document.");
+            foreach (var composition in document.Descendants().Where(e => (string?)e.Attribute("CompositionName") == "ScreenItems").GroupBy(e => e.Parent)) {
+                var names = composition.Select(e => new { Node = e, Name = e.Elements().Where(a => a.Name.LocalName == "AttributeList").SelectMany(a => a.Elements()).FirstOrDefault(a => a.Name.LocalName == "ObjectName" || a.Name.LocalName == "Name")?.Value });
+                foreach (var duplicate in names.Where(n => n.Name != null).GroupBy(n => n.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
+                    report.Add("screen.unique-object-names", "failed", "Duplicate ObjectName in the same ScreenItems composition: " + duplicate.Key, Location(duplicate.First().Node));
+            }
+            if (!report.Checks.Any(c => c.Id == "screen.unique-object-names")) report.Add("screen.unique-object-names", "passed", "Named ScreenItems members are unique within each composition.");
+            string version = targetVersion.Length == 0 ? document.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Engineering")?.Attribute("version")?.Value ?? "" : targetVersion;
+            if (report.TargetVersion.Length == 0) report.TargetVersion = version;
+            if (version != "V15.1") {
+                report.Add("screen.animation.group-visibility", "not-run", "The known group-visibility rejection is scoped to classic V15.1. Other type/version animation support is not established by this check.", applicability: "not-applicable-to-selected-version");
+                return;
+            }
+            foreach (var animation in document.Descendants().Where(e => e.Name.LocalName == "Hmi.Dynamic.VisibilityAnimation")) {
+                // The nearest control owns this animation. A GraphicView inside
+                // a Group is not a group-level animation and must not be rejected.
+                var owner = animation.Ancestors().FirstOrDefault(e => e.Name.LocalName.StartsWith("Hmi.Screen.", StringComparison.Ordinal));
+                if (owner?.Name.LocalName == "Hmi.Screen.Group")
+                    report.Add("screen.animation.group-visibility", "failed", "Classic V15.1 cannot import a Visibility animation owned by a Group. Review supported child-control bindings without changing the tag, ranges or visibility values. No automatic repair was applied.", Location(animation));
+            }
+            if (!report.Checks.Any(c => c.Id == "screen.animation.group-visibility"))
+                report.Add("screen.animation.group-visibility", "passed", "No unsupported classic V15.1 group-owned Visibility animation was found. This does not certify arbitrary animations or native import.");
         }
 
         public static byte[] SnapshotBytes(string text)

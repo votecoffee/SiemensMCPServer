@@ -22,7 +22,7 @@ public sealed class EngineeringTests
         var workflow = new EngineeringWorkflow(backend, temp.Path, () => settings);
         string source = System.IO.Path.Combine(temp.Path, "source"); Directory.CreateDirectory(source);
         File.WriteAllText(System.IO.Path.Combine(source, "payload.xml"), "<Document/>");
-        var plan = Json(workflow.Preview(action, "hmi", backend.State.Path, backend.State.Fingerprint, sourceDirectory: source, overwrite: action == "import"));
+        var plan = Json(workflow.Preview(action, "hmi", backend.State.Path, backend.State.Fingerprint, sourceDirectory: action == "delete" ? "" : source, overwrite: action == "import"));
         if (action == "delete") settings.AllowDelete = false; else settings.AllowOverwrite = false;
         Assert.Throws<InvalidOperationException>(() => workflow.Apply(plan.GetProperty("planId").GetString()!, plan.GetProperty("candidateSha256").GetString()!));
         Assert.Equal(0, backend.Attempts);
