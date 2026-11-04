@@ -17,7 +17,7 @@ namespace SiemensMCPServer.Mcp
         internal const string FourReadersSnapshot = "8d3cbd69ea1f51f02c121746d1ec891f527ef85fceb7c5f68eb2c08b57b2141a";
         internal const string FourReadersPriorReceipt = "703484eff02ded1ca2a5c13317a26eff4c76b51e145ba93cf7ddf22da3921de7";
         internal const string FourReadersDelta = "b652c2be0d1f03c85209251ac92656010d58aee923c5c24dd4aec66602732778";
-        internal const string FourReadersProof = "4518015cf88380656a42981b1921aafcc2dfb52a6f2a24b1fbe93efdd8b0f575";
+        internal const string FourReadersProof = "44e4b5537805739b8b6d9035c6cb332b805dc05337c30eeb10438e73734bca68";
         internal static void FixedFourReadersPackages(Package candidate, Package baseline) {
             Need(candidate.Hash == FourReadersPackage && candidate.Commit == FourReadersCommit && candidate.BackendHash == FourReadersBackend && candidate.Version == "26.1104.113050", "Only exact113050 reference read concurrency maintenance is supported.");
             Need(baseline.Hash == StdioCleanupPackage && baseline.Commit == StdioCleanupCommit && baseline.BackendHash == StdioCleanupBackend && baseline.Version == "26.1104.010313" && baseline.Api == "V15.1" && candidate.Api == baseline.Api, "Use only settled010313.");
