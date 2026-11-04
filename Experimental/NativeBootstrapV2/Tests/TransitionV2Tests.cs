@@ -13,7 +13,7 @@ using Xunit;
 
 public sealed class TransitionV2Tests
 {
-    private sealed class Fixture
+    internal sealed class Fixture
     {
         internal readonly string Outer = Path.Combine(Environment.GetEnvironmentVariable("SIEMENS_MCP_DIAGNOSTIC_ROOT") ?? Path.GetTempPath(), "TransitionV2-" + Guid.NewGuid().ToString("N"));
         internal readonly string Root, PackagePath, PlanPath, ReviewPath;

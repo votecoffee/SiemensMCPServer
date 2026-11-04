@@ -1,6 +1,6 @@
-# Bootstrap v2 initial migration publisher
+# Bootstrap v2 migration publisher
 
-This experimental, data-only .NET Framework 4.8 command prepares and publishes an initial ABI-v2 closure alongside an existing native v1 installation. It never starts TIA, the MCP backend or feature workers, edits Siemens approval, changes Codex settings or switches the normal route. Normal installers do not invoke it.
+This experimental, data-only .NET Framework 4.8 command prepares and publishes an initial ABI-v2 closure alongside an existing native v1 installation, and compatible backend updates after that migration. It never starts TIA, the MCP backend or feature workers, edits Siemens approval, changes Codex settings or switches the normal route. Normal installers do not invoke it.
 
 ## Identity and coexistence
 
@@ -62,4 +62,28 @@ An existing runtime, v2 asset, selector, consumed plan or incomplete intent refu
 
 Before a later, separately authorized disposable TIA test, retain the completed stage receipt and record the v2 launcher's final physical path, SHA-256 and UTC modification FILETIME from its `stagedIdentity`. Siemens approval belongs to that exact executable identity and TIA version. Approve it through Siemens' normal prompt; do not automate registry writes. Preserve the launcher bytes and modification time during future compatible backend updates. Rebuilding, moving or touching it can require a new approval.
 
-Native acceptance and any later Codex route switch require their own concrete review. This command intentionally provides neither operation. Future v2 backend updates also need a separate transition protocol: this publisher supports only the initial absent-to-new migration.
+Native acceptance and any later Codex route switch require their own concrete review. This command intentionally provides neither operation.
+
+## Compatible backend updates
+
+The separate backend-update protocol preserves all fifteen existing root identity files: the twelve v1 assets and the three final v2 assets. The candidate package must contain identical copies of all twelve v2 launcher payloads; none is copied to the installation. Its runtime contract DLL must match the frozen root contract. Neither the clock contract, TIA API version nor snapshot write policy may change. Build the backend and publisher with `-p:BootstrapV2ContractPath=<verified frozen DLL>` so the contract project is not rebuilt. Independently verify the DLL's SHA-256 before building and again in the package. Never rebuild the launcher for this operation.
+
+Prepare reads the actual selected v2 closure and freezes the fifteen asset identities plus v1 pointer, policy and exact prior v2 selector:
+
+```powershell
+& $publisher prepare-backend-update --root $installedRoot --package $package --package-sha256 $packageSha256 --plan $plan
+if ($LASTEXITCODE -ne 0) { throw 'Backend prepare refused; retain evidence.' }
+```
+
+After independent review, use a separate exact operator receipt with format `siemens-bootstrap-v2-backend-update-review-v1`, status `backend-stage-and-selector-only-approved`, and `planSha256`, `packageSha256`, `previousSelectorSha256` and `selectorSha256` copied from the reviewed plan. Pin the receipt's exact hash; an initial-migration receipt cannot authorize a backend update.
+
+```powershell
+& $publisher stage-backend-update --plan $plan --plan-sha256 $planSha256 --review $review --review-sha256 $reviewSha256
+if ($LASTEXITCODE -ne 0) { throw 'Backend stage refused or incomplete; do not replay.' }
+& $publisher publish-backend-selector --plan $plan --plan-sha256 $planSha256 --review $review --review-sha256 $reviewSha256
+if ($LASTEXITCODE -ne 0) { throw 'Backend publication refused or incomplete; do not replay.' }
+```
+
+Stage writes only a new immutable runtime, snapshot and journal under `state/bootstrap-v2-backend-updates`; both selectors remain unchanged. Publication uses the same publication lock and reference-writer protocol as the initial migration. Under that cooperating-publisher lock it checks the exact prior selector, writes a durable intent and atomically replaces only the v2 selector, retaining the old file at `previous-selector.json`. A strict preimage lease and a separate read/write/delete-sharing observation handle first prove the same original file. The strict lease is released before replacement, since Windows ReplaceFileW can fail with sharing error 32 when it remains open. The observation handle stays retained across replacement and proves the previous selector's bytes and physical identity reached the backup. Primary metadata reader sharing is unchanged. The new closure, fifteen identity files, v1 pointer and policy are freshly verified before the completion receipt. Old runtime leases continue protecting existing readers. This is not a kernel compare-by-hash primitive against arbitrary external writers; the existing publication lock is part of the protocol. Unexpected replacement/readback retains uncertainty without rollback or retry.
+
+Incomplete attempts in either initial-migration or backend-update history block both protocols. No identity-file write, timestamp restoration, Codex route change, native approval or process launch is performed. A later connection check requires separate authorization for that reviewed candidate.

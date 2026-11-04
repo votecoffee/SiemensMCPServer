@@ -21,10 +21,17 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2.Publisher
                     if (path.StartsWith(plan.Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Keep plan outside the managed root.");
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!); byte[] raw = TransitionV2.Encode(plan); TransitionV2.WriteNew(path, raw);
                     result = new { state = "prepared-no-target-writes", plan = path, planSha256 = Selection.Hash(raw), selectorSha256 = plan.SelectorSha256, newAssetCount = 3, sharedAssetCount = 9, nativeApprovalGranted = false };
+                } else if (args[0] == "prepare-backend-update") {
+                    Keys("root", "package", "package-sha256", "plan"); string path = Path.GetFullPath(Get("plan"));
+                    var plan = BackendUpdateV2.Prepare(Get("root"), Get("package"), Get("package-sha256")); TransitionV2.External(path, plan.Root);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!); byte[] raw = TransitionV2.Encode(plan); TransitionV2.WriteNew(path, raw);
+                    result = new { state = "backend-update-prepared-no-target-writes", plan = path, planSha256 = Selection.Hash(raw), previousSelectorSha256 = plan.PreviousSelectorSha256, selectorSha256 = plan.SelectorSha256, assetWrites = 0, frozenAssets = 15, nativeApprovalGranted = false };
                 } else {
                     Keys("plan", "plan-sha256", "review", "review-sha256");
                     result = args[0] == "stage" ? TransitionV2.Stage(Get("plan"), Get("plan-sha256"), Get("review"), Get("review-sha256"))
                         : args[0] == "publish-selector" ? TransitionV2.PublishSelector(Get("plan"), Get("plan-sha256"), Get("review"), Get("review-sha256"))
+                        : args[0] == "stage-backend-update" ? BackendUpdateV2.Stage(Get("plan"), Get("plan-sha256"), Get("review"), Get("review-sha256"))
+                        : args[0] == "publish-backend-selector" ? BackendUpdateV2.PublishSelector(Get("plan"), Get("plan-sha256"), Get("review"), Get("review-sha256"))
                         : throw new ArgumentException("Unknown action.");
                 }
                 Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(result, Selection.Json)); return 0;

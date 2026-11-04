@@ -23,19 +23,19 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2.Publisher
         private static string PathIn(string root, string relative) => Selection.Safe(root, relative);
         private static string V2Path(string root) => PathIn(root, BootstrapWireV2.SelectorRelative);
         private static string Journal(TransitionPlanV2 plan) => PathIn(plan.Root, "state/bootstrap-v2-staging/" + plan.Id);
-        private static string CanonicalRoot(string root) {
+        internal static string CanonicalRoot(string root) {
             string value = Path.GetFullPath(root).TrimEnd('\\', '/'); Selection.NoLinks(value);
             using var identity = new NativeIndexWindows.FileLease(PathIn(value, "SiemensMCPServer.NativeLauncher.exe"), true);
             string actual = Path.GetDirectoryName(identity.PhysicalPath())!;
             if (!value.Equals(actual, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Use the exact physical installed root; no second accounting namespace."); return actual;
         }
-        private static void External(string path, string root) {
+        internal static void External(string path, string root) {
             Selection.NoLinks(path); if (Path.GetFullPath(path).StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Keep package/review/plan outside the managed root.");
         }
-        private static bool ApprovalSame(NativeIndexWindows.Snapshot a, NativeIndexWindows.Snapshot b) => a.Volume == b.Volume && a.FileId == b.FileId && a.Bytes == b.Bytes && a.Sha256 == b.Sha256 && a.Created == b.Created && a.Written == b.Written && a.Attributes == b.Attributes && a.OwnerGroupDacl == b.OwnerGroupDacl;
-        private static void NoIncompleteAttempt(string root) {
-            string history = PathIn(root, "state/bootstrap-v2-staging"); if (!Directory.Exists(history)) return;
-            string[] attempts = Directory.EnumerateDirectories(history).Take(257).ToArray(); if (attempts.Length > 256) throw new IOException("Staging history bound reached; retain evidence.");
+        internal static bool ApprovalSame(NativeIndexWindows.Snapshot a, NativeIndexWindows.Snapshot b) => a.Volume == b.Volume && a.FileId == b.FileId && a.Bytes == b.Bytes && a.Sha256 == b.Sha256 && a.Created == b.Created && a.Written == b.Written && a.Attributes == b.Attributes && a.OwnerGroupDacl == b.OwnerGroupDacl;
+        internal static void NoIncompleteAttempt(string root) {
+            string[] histories = { "state/bootstrap-v2-staging", "state/bootstrap-v2-backend-updates" };
+            string[] attempts = histories.Select(h => PathIn(root, h)).Where(Directory.Exists).SelectMany(Directory.EnumerateDirectories).Take(257).ToArray(); if (attempts.Length > 256) throw new IOException("Staging history bound reached; retain evidence.");
             foreach (string attempt in attempts) {
                 Selection.NoLinks(attempt);
                 if (File.Exists(Path.Combine(attempt, "stage-intent.json")) && !File.Exists(Path.Combine(attempt, "stage-complete.json")) || File.Exists(Path.Combine(attempt, "publish-intent.json")) && !File.Exists(Path.Combine(attempt, "published.json"))) throw new IOException("Unsettled staging/publication attempt; no replay or adoption.");
@@ -74,7 +74,7 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2.Publisher
             var review = Selection.Decode<TransitionReviewV2>(reviewRaw);
             if (review.Format != "siemens-bootstrap-v2-transition-review-v1" || review.Status != "stage-and-v2-selector-only-approved" || review.PlanSha256 != planHash || review.PackageSha256 != plan.PackageSha256 || review.SelectorSha256 != plan.SelectorSha256) throw new InvalidDataException("Independent concrete transition review required; no native/route approval implied."); return plan;
         }
-        private static FileStream PublicationLock(string root) {
+        internal static FileStream PublicationLock(string root) {
             string path = PathIn(root, "publication.lock"); var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             try { if (!Path.GetDirectoryName(NativeIndexWindows.PhysicalPath(file.SafeFileHandle))!.Equals(root, StringComparison.OrdinalIgnoreCase)) throw new IOException("Publication lock physical root differs."); return file; } catch { file.Dispose(); throw; }
         }
@@ -98,7 +98,7 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2.Publisher
             WriteNew(Path.Combine(journal, "stage-complete.json"), Encode(new { format = "siemens-bootstrap-v2-stage-complete-v1", planSha256 = planHash, reviewSha256 = reviewHash, selectorSha256 = plan.SelectorSha256, createdAssets = NewNames, stagedIdentity = identity, skippedSharedAssets = SharedNames, snapshotSha256 = plan.Selector.SnapshotSha256, installedV1Changed = false, codexSettingsChanged = false, nativeApproved = false }));
             return new { state = "staged-v2-selector-not-published", journal, planSha256 = planHash, createdAssets = 3, skippedSharedAssets = 9, selectorPublished = false, nativeApproved = false };
         }
-        private static void CheckRuntime(string root, Payload[] files) {
+        internal static void CheckRuntime(string root, Payload[] files) {
             int count = 0;
             void Walk(string directory) { foreach (string path in Directory.EnumerateFileSystemEntries(directory)) { Selection.NoLinks(path); if (Directory.Exists(path)) Walk(path); else { count++; string name = path.Substring(root.Length + 1).Replace('\\', '/'); var row = files.SingleOrDefault(f => f.Path == name) ?? throw new IOException("Unlisted staged runtime file."); Read(path, 64 * 1024 * 1024, out var pin); if (pin.Bytes != row.Bytes || pin.Sha256 != row.Sha256) throw new IOException("Staged runtime changed."); } } }
             Walk(root); if (count != files.Length) throw new IOException("Staged runtime inventory incomplete.");
