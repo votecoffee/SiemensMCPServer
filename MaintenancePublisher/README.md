@@ -137,3 +137,16 @@ bounds, resource limits and every owner/reference/file/security/fence/intent
 check remain. The commit body changes in this declared scope; the publisher's
 publication body remains unchanged. Independent review/publication must precede
 a genuinely new full plan and its separate review before any Apply.
+
+The physical-path-buffer gate supports only settled `26.1104.133856` to exact
+`26.1104.141801`, with `-PathBuffer` and
+`Publish-ReviewedPathBufferMaintenance.ps1`. It binds the unchanged original
+source proof, old/new allocation and protection controls, and an exact previous
+writer contract account. Before publication it freshly checks prior133856
+owners using query/synchronize handles and requires a valid exact participant
+for every still-live owner. Missing or unverifiable participants refuse
+publication; the gate never registers, adopts or version-whitelists a peer.
+The legacy code table and all original native/resource barriers remain intact.
+This gate does not establish installed Framework latency or repair the frozen
+pre-backend generation-admission boundary. Publication and any later selected
+route check need separate root review; no recovery plan is replayed by the gate.
