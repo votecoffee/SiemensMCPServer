@@ -11,6 +11,7 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
         public const string LauncherName = "SiemensMCPServer.NativeLauncherV2.exe";
         public const string BackendType = "SiemensMCPServer.Experimental.NativeBootstrapV2.BackendEntryV2";
         public const string ContractName = "SiemensMCPServer.NativeBootstrapV2.dll";
+        public const string SelectorRelative = "launcher/bootstrap-v2-current.json";
         public const string ClockContract = "bootstrap-v2-scan10000-preflight2000-moves3000-v1";
         public static bool Hex(string value, int size) => value != null && value.Length == size && value.All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f');
     }

@@ -12,9 +12,17 @@
     <Compile Include="$(MSBuildThisFileDirectory)../Coordinator.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Wire.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Launcher/OwnGenerationV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Launcher/SelectionV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Launcher/BootstrapMarkerV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../../../NativeLauncher/Generation.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/ExistingRecoveryV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/BootstrapObserverHandoffV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2Tests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2ResourceTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SelectorCoexistenceV2Tests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Publisher/Models.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Publisher/PackageV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Publisher/TransitionV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TransitionV2Tests.cs" />
   </ItemGroup>
 </Project>

@@ -2,25 +2,14 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text.Json.Serialization;
 using SiemensMCPServer.Experimental.NativeBootstrapV2;
 using SiemensMCPServer.Mcp;
 
 namespace SiemensMCPServer.NativeLauncher
 {
-    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-    internal sealed class BootstrapMarkerV2
-    {
-        [JsonRequired] public string Format { get; set; } = "";
-        [JsonRequired] public int Abi { get; set; }
-        [JsonRequired] public string Launcher { get; set; } = "";
-        [JsonRequired] public string BackendType { get; set; } = "";
-        [JsonRequired] public string ContractSha256 { get; set; } = "";
-        [JsonRequired] public string ClockContract { get; set; } = "";
-    }
     internal sealed class ClaimBridgeV2 : LauncherBridgeV2, IDisposable
     {
-        private readonly Selection selected;
+        private readonly SelectionV2 selected;
         private readonly OriginalProcessV2 original;
         private NativeIndexWindows.FileLease? policy;
         private readonly NativeIndexWindows.FileLease contract;
@@ -29,7 +18,7 @@ namespace SiemensMCPServer.NativeLauncher
         private OwnGenerationV2? generation;
         private ClaimTokenV2? token;
         private bool attempted, settled;
-        internal ClaimBridgeV2(Selection selection) {
+        internal ClaimBridgeV2(SelectionV2 selection) {
             selected = selection; original = new OriginalProcessV2();
             try {
                 string image = Path.Combine(selected.Root, BootstrapWireV2.LauncherName);
@@ -42,7 +31,7 @@ namespace SiemensMCPServer.NativeLauncher
                 contract = new NativeIndexWindows.FileLease(typeof(LauncherBridgeV2).Assembly.Location, true);
                 contract.Read(1048576, out var contractPin);
                 var runtimeContract = selected.Data.Files.Single(f => f.Path == BootstrapWireV2.ContractName);
-                if (marker.Format != "siemens-bootstrap-v2" || marker.Abi != 2 || marker.Launcher != BootstrapWireV2.LauncherName || marker.BackendType != BootstrapWireV2.BackendType || marker.ClockContract != BootstrapWireV2.ClockContract || marker.ContractSha256 != contractPin.Sha256 || runtimeContract.Sha256 != contractPin.Sha256 || runtimeContract.Bytes != contractPin.Bytes) throw new InvalidDataException("ABI-v2 closure/contract mismatch.");
+                if (marker.Format != "siemens-bootstrap-v2" || marker.Abi != 2 || marker.Launcher != BootstrapWireV2.LauncherName || marker.BackendType != BootstrapWireV2.BackendType || marker.ClockContract != BootstrapWireV2.ClockContract || marker.SelectorRelative != BootstrapWireV2.SelectorRelative || marker.ContractSha256 != contractPin.Sha256 || runtimeContract.Sha256 != contractPin.Sha256 || runtimeContract.Bytes != contractPin.Bytes) throw new InvalidDataException("ABI-v2 closure/contract mismatch.");
                 policy = new NativeIndexWindows.FileLease(Selection.Safe(selected.Root, "settings/safeguards.json"), true);
                 policy.Read(1048576, out var policyPin);
                 var settings = new SafeguardStore(Selection.Safe(selected.Root, "settings/safeguards.json")).Current();

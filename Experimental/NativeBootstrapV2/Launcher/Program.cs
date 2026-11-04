@@ -8,7 +8,7 @@ namespace SiemensMCPServer.NativeLauncher
         public static int Main(string[] args) {
             try {
                 if (args.Length != 0) throw new ArgumentException("Experimental V2 accepts no command-line options.");
-                using var selection = new Selection(AppDomain.CurrentDomain.BaseDirectory);
+                using var selection = new SelectionV2(AppDomain.CurrentDomain.BaseDirectory);
                 using var bridge = new ClaimBridgeV2(selection);
                 string entry = Selection.Safe(selection.Runtime, "SiemensMCPServer.Mcp.exe");
                 var setup = new AppDomainSetup { ApplicationBase = selection.Runtime, ConfigurationFile = entry + ".config" };

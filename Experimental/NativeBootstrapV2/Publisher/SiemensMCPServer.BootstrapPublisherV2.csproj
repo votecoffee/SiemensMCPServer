@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework><PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion><Nullable>annotations</Nullable><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <AssemblyName>SiemensMCPServer.BootstrapPublisherV2</AssemblyName><IsPackable>false</IsPackable>
+    <AppConfig>../../../App.config</AppConfig><ApplicationManifest>../../../Shared/WindowsLongPaths.manifest</ApplicationManifest>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects><GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SiemensMCPServer.NativeBootstrapV2.csproj" />
+    <PackageReference Include="System.Text.Json" Version="10.0.10" />
+    <Reference Include="System.IO.Compression" />
+    <Compile Include="../../../NativeLauncher/Selection.cs" Link="Selection.cs" />
+    <Compile Include="../../../Mcp/NativeIndexWindows.cs" Link="NativeIndexWindows.cs" />
+    <Compile Include="../Launcher/LegacyWriterObservation.cs" Link="LegacyWriterObservation.cs" />
+    <Compile Include="../Launcher/SelectionV2.cs" Link="SelectionV2.cs" />
+    <Compile Include="../Launcher/BootstrapMarkerV2.cs" Link="BootstrapMarkerV2.cs" />
+  </ItemGroup>
+</Project>
