@@ -47,6 +47,15 @@ different paths, unregistered owners and uncertain live resource members retain
 their existing refusal behavior. Original records are never rewritten to change
 their spelling, ownership or outcome.
 
+Legacy writer coverage includes the exact reviewed `26.1104.010313`
+version/snapshot/backend tuple. Its source contract retains the same SID/session
+execution slots and reference writer lease before dispatch. Coverage still needs
+the pinned code bytes, matching live owner identity and complete SID/session
+observation; a version string alone is insufficient. Maintenance must retain all
+sixteen execution exclusions and the exclusive reference lease. Covered live
+owners remain protected, and resource history or uncertain ownership still blocks
+archival. Missing participant records are not recreated on another owner's behalf.
+
 Reference enumeration and full-file reads use four bounded reader lanes. Each
 owns an independent directory scope, joins its reads before releasing handles
 and yields results in input order. The consumer still hashes and decodes every

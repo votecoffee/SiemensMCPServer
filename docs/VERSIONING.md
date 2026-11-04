@@ -1,6 +1,6 @@
 # Application timestamp versions
 
-The latest fixed generated checkpoint is **26.1104.123832**, stamped in **America/New_York** from `2026-11-04T17:38:32.948714Z`, for bounded manual index recovery. Automatic/background scans retain 10 seconds; explicit manual Prepare and fresh Apply/Restore validation allow 30 seconds for the same complete proof. The old/new boundary, cancellation and stale-plan control passed. Commit preflight/move deadlines, resource caps, policy, plan schema and native barriers remain unchanged. The installed 10-second refusals stay sealed; one new manual-budget attempt follows independent review/publication. The stable launcher keeps its fixed ABI and approved executable identity.
+The latest fixed generated checkpoint is **26.1104.131330**, stamped in **America/New_York** from `2026-11-04T18:13:30.656817Z`, for exact successor writer coverage. It adds only the reviewed `26.1104.010313` version/snapshot/backend tuple to the admission-contract table. The isolated scope/exclusion control passed; live owners, missing registrations and retained blocked plans remain protected. Automatic/background scans retain 10 seconds and manual validation 30 seconds. Commit/move deadlines, resource caps, policy, plan schema, resource barriers and the stable launcher's approved identity are unchanged. Exact package review/publication and a fresh supported Prepare remain separate.
 
 | Identity | Current value | Rule |
 | --- | --- | --- |

@@ -33,6 +33,13 @@ namespace SiemensMCPServer.Mcp
         internal const string CfVersion = "26.1026.092143";
         internal const string CfSnapshotSha256 = "9b11f3bde4fc0967505dbcf1fae2c6fb42588570e9c06251fdaed109f2897636";
         internal const string CfBackendSha256 = "4bf26aec92c7a0f188fc8d190e060efa7ad2f37c2ec82ed7f731e5ccb9ae7f09";
+        // This exact successor still uses NativeDirect-v1 SID-scoped slots
+        // (at most sixteen), plus reference registration before any dispatch.
+        // Missing registration cannot bypass either retained writer exclusion.
+        internal const string StdioSourceCommit = "a704ae2f675796913d127746cec956469c6b69b0";
+        internal const string StdioVersion = "26.1104.010313";
+        internal const string StdioSnapshotSha256 = "8d3cbd69ea1f51f02c121746d1ec891f527ef85fceb7c5f68eb2c08b57b2141a";
+        internal const string StdioBackendSha256 = "bd329497768c0914ef99e60166b144d5b5342b5eb0786d51a2acfe9ec9f372c5";
         // Measured complete local queries took 739-741ms; the previous 500ms
         // caller fence discarded valid answers. Keep this bounded independently
         // of the unchanged 10s scan/20s MCP startup limits, with one query in flight.
@@ -40,6 +47,7 @@ namespace SiemensMCPServer.Mcp
         internal static string BackendFor(string version, string snapshot) {
             if (version == Version && snapshot == SnapshotSha256) return BackendSha256;
             if (version == CfVersion && snapshot == CfSnapshotSha256) return CfBackendSha256;
+            if (version == StdioVersion && snapshot == StdioSnapshotSha256) return StdioBackendSha256;
             throw new IOException("Unreviewed admission contract version/snapshot.");
         }
         // This is writer eligibility, never an original exit/engineering attestation.

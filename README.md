@@ -45,6 +45,8 @@ The server does not provide device download, runtime control, watch or force ope
 
 Routine native updates preserve the small launcher executable so its Siemens Openness approval can remain valid. New candidates package bundled features and guidance as hash-pinned archives, expand workers after execution admission and retain payload read leases. Concurrent cold startup acceptance remains pending; see the [native launcher design and approval behavior](docs/NATIVE-LAUNCHER.md).
 
+Native maintenance recognizes reviewed legacy writer contracts by exact version, snapshot and backend hashes, including the `26.1104.010313` successor. Matching process scope and retained execution/reference exclusions remain required; live owners and uncertain records stay protected. See [native index retention](docs/NATIVE-INDEX-RETENTION.md).
+
 Native retention compares Windows process-image paths without regard to capitalization while retaining exact PID/creation-time checks and resource uncertainty barriers. See [native lifecycle and retention](docs/NATIVE-INDEX-RETENTION.md).
 
 Reference scans overlap enumeration and file reads through four bounded lanes while preserving full hashes, text checks and ordered decisions. Automatic/background scans have a 10-second budget; the explicit manual maintenance command allows 30 seconds for Prepare and fresh Apply/Restore validation. At most five 8 MiB raw records can be buffered; metadata process memory limits remain unchanged.
