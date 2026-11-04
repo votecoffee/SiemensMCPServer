@@ -57,6 +57,13 @@ Directory scopes cache only original ancestor handle chains. Every traversal
 still inspects each original handle; inspection results are never cached.
 The10s scan,500ms short preflight,1s move and15s shutdown limits are unchanged.
 
+Each fresh scan precomputes owner PID spellings. Reference matching recognizes
+whole ASCII digit runs of length1..10 in one pass and retains only requested PID
+tokens, bounded by the128 claims. Leading-zero spelling remains significant;
+longer runs do not produce embedded shorter tokens. Generation and creation-time
+strings still match literally and case-sensitively anywhere, including overlaps.
+There is no reference-result cache, decoding shortcut or reduced file inventory.
+
 Automatic retention acquires the reference exclusion and all sixteen legacy
 admission leases before its one complete preparation. It hashes every reference,
 including typed lifecycle files, selects only proven-dead unreferenced claims,

@@ -227,6 +227,7 @@ namespace SiemensMCPServer.Mcp
             plan.ProtectedLegacyIds = legacy.OrderBy(id => id, StringComparer.Ordinal).ToArray();
             trace?.Phase("resources"); ResourceWriters(root, blockers, coveredOwners, () => Deadline(clock), directories);
             var hits = entries.ToDictionary(e => e.Claim.Generation, e => new List<string>());
+            var matcher = new NativeReferenceMatcher(entries.Select(e => e.Claim).ToArray());
             var inventory = new List<object>();
             using var readers = new NativeReferenceReader(root);
             trace?.Phase("enumerate"); var referencePaths = References(root, directories, readers, () => Deadline(clock)).OrderBy(p => p, StringComparer.Ordinal).ToArray();
@@ -238,11 +239,7 @@ namespace SiemensMCPServer.Mcp
                 inventory.Add(new { relative, metadata.Sha256, metadata.Bytes, lifecycle });
                 if (lifecycle) continue;
                 string text = raw.Length >= 2 && (raw[0] == 255 && raw[1] == 254 || raw[0] == 254 && raw[1] == 255) ? new UnicodeEncoding(raw[0] == 254, true, true).GetString(raw, 2, raw.Length - 2) : new UTF8Encoding(false, true).GetString(raw);
-                var numericTokens = new HashSet<string>(Regex.Matches(text, "(?<![0-9])[0-9]{1,10}(?![0-9])").Cast<Match>().Select(m => m.Value));
-                foreach (var e in entries) {
-                    var owner = e.Claim.Owner;
-                    if (text.Contains(e.Claim.Generation) || text.Contains(owner.CreationFileTime) || numericTokens.Contains(owner.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture))) hits[e.Claim.Generation].Add(relative);
-                }
+                foreach (string generation in matcher.Matches(text)) hits[generation].Add(relative);
             }
             foreach (var e in entries) e.References = hits[e.Claim.Generation].ToArray();
             // A positively dead generation cannot become a future native writer.
