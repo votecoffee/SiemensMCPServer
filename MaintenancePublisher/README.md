@@ -49,6 +49,14 @@ observation remains a failure. The instantiated-native-session guard and GUI
 timeout bounds are included in the source/component review; this transition
 does not expand native engineering acceptance or change policy bytes.
 
+The idle-stage schema gate supports only settled `26.1103.192012` to exact
+`26.1103.200629`, with `-StageSchema` and
+`Publish-ReviewedStageSchemaMaintenance.ps1`. It binds the strict schema
+regression, retained failed scan and successful full normal-state Prepare.
+The observed plan selects zero records because 95 active entries already leave
+33 free slots, exceeding the unchanged configured reserve of 32. Original
+claims/outcomes and the full earlier acceptance chain remain protected.
+
 The library links the original V1/V2 validator and adds the exact publication
 checks through a partial class. Original checks and historical proof roles remain
 required. It does not replace or rebuild the tested runtime. The operator bundle
