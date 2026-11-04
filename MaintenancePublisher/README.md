@@ -104,3 +104,13 @@ spelling, ordinal literal matches and full file coverage remain unchanged.
 The fixed package, full earlier acceptance chain, independent source/operator
 review and approved launcher identity remain required. One later installed
 Prepare is separate from component performance; no native acceptance is expanded.
+
+The manual-budget gate supports only settled `26.1104.120656` to exact
+`26.1104.123832`, with `-ManualBudget` and
+`Publish-ReviewedManualBudgetMaintenance.ps1`. It binds the controlled old/new
+deadline, cancellation and fresh stale-plan refusal checks. The existing manual
+command selects a fixed30-second validation budget and reports it; automatic
+scans retain10 seconds. Final commit preflight/move bounds, resource caps, policy,
+plan schema and the approved launcher stay unchanged. The 120656 ten-second
+refusal remains a failure. Independent exact review precedes publication and one
+new manual Prepare; that plan still needs separate review before any archival.
