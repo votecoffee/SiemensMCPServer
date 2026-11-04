@@ -1,12 +1,12 @@
 # Application timestamp versions
 
-The latest fixed generated checkpoint is **26.1103.200629**, stamped in **America/New_York** from `2026-11-04T01:06:29.960004Z`, for strict recognition of the local idle-drain diagnostic during archival scans. Eleven focused schema/snapshot checks passed, with the earlier schema failure retained. This change preserves the configured reserve, 128-record bound and original unknown outcomes. Existing native-domain evidence retains its original scope. The stable launcher keeps its fixed ABI and approved executable identity.
+The latest fixed generated checkpoint is **26.1103.221022**, stamped in **America/New_York** from `2026-11-04T03:10:22.404466Z`, for independent extension cleanup after a failure. Seven harmless regressions failed on the prior source, and 50 focused cleanup/concurrency/request-lane checks passed after the repair. Failed cleanup remains latched with its original evidence while independent workers drain. Existing limits and native-domain evidence retain their scope. The stable launcher keeps its fixed ABI and approved executable identity.
 
 | Identity | Current value | Rule |
 | --- | --- | --- |
-| Human/Product/Informational/MCP display | `26.1103.200629` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
-| Plugin/cache/package | `26.1103.200629` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
-| .NET Assembly/File | `26.1103.2006.29` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
+| Human/Product/Informational/MCP display | `26.1103.221022` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
+| Plugin/cache/package | `26.1103.221022` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
+| .NET Assembly/File | `26.1103.2210.22` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
 
 For example, display `26.0103.000507` has package identity `26.103.507` and assembly/file identity `26.103.5.7`. Midnight `00.0101.000000` maps to `0.101.0` / `0.101.0.0`. Calendar dates, leap years and clock ranges are validated. Comparisons normalize numeric components instead of comparing padded strings. The final `.NET` field retains seconds, so no second-level release information is lost. The six-digit clock is never used directly as a 16-bit assembly/file field.
 
