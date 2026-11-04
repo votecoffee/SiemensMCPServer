@@ -6,14 +6,14 @@ using System.Threading.Tasks;
 
 namespace SiemensMCPServer.Mcp
 {
-    // Two reads may overlap; ordered validation and every decision stay on the
+    // Four reads may overlap; ordered validation and every decision stay on the
     // caller. Each lane owns a separate retained directory scope. Mutable scope
     // dictionaries are never shared across simultaneous readers.
     internal sealed class NativeReferenceReader : IDisposable
     {
-        internal const int Readers = 2;
+        internal const int Readers = 4;
         internal const int MaximumFileBytes = 8 * 1024 * 1024;
-        // Two lane results plus the currently yielded record, never a full-scan
+        // Four lane results plus the currently yielded record, never a full-scan
         // content cache or an unbounded task queue.
         internal const int MaximumBufferedBytes = (Readers + 1) * MaximumFileBytes;
         private readonly NativeIndexWindows.DirectoryScope?[] directories = new NativeIndexWindows.DirectoryScope?[Readers];
@@ -54,7 +54,7 @@ namespace SiemensMCPServer.Mcp
                     deadline(); int lane = index % Readers;
                     T record = pending[lane]!.GetAwaiter().GetResult(); pending[lane] = null;
                     deadline(); yield return record;
-                    // Resume only after caller validation. At most two tasks
+                    // Resume only after caller validation. At most four tasks
                     // exist, each retaining the original per-file checks.
                     int next = index + Readers;
                     if (next < paths.Length) { deadline(); pending[lane] = Start(lane, next); }
