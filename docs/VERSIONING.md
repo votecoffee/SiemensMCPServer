@@ -1,12 +1,12 @@
 # Application timestamp versions
 
-The latest fixed generated checkpoint is **26.1104.120656**, stamped in **America/New_York** from `2026-11-04T17:06:56.481682Z`, for allocation-bounded reference matching. The source-level old/new control passed 569 parity cases and reduced component allocations while preserving ASCII digit-run spelling and literal case-sensitive references. File reads, decoding, inventory, four reader lanes, fences and the 10-second scan deadline are unchanged. The installed four-reader scan refusal remains retained; the matcher requires its own installed attempt. The stable launcher keeps its fixed ABI and approved executable identity.
+The latest fixed generated checkpoint is **26.1104.123832**, stamped in **America/New_York** from `2026-11-04T17:38:32.948714Z`, for bounded manual index recovery. Automatic/background scans retain 10 seconds; explicit manual Prepare and fresh Apply/Restore validation allow 30 seconds for the same complete proof. The old/new boundary, cancellation and stale-plan control passed. Commit preflight/move deadlines, resource caps, policy, plan schema and native barriers remain unchanged. The installed 10-second refusals stay sealed; one new manual-budget attempt follows independent review/publication. The stable launcher keeps its fixed ABI and approved executable identity.
 
 | Identity | Current value | Rule |
 | --- | --- | --- |
-| Human/Product/Informational/MCP display | `26.1104.120656` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
-| Plugin/cache/package | `26.1104.120656` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
-| .NET Assembly/File | `26.1104.1206.56` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
+| Human/Product/Informational/MCP display | `26.1104.123832` | Fully padded `YY.MMDD.HHmmss`; never generated at runtime. |
+| Plugin/cache/package | `26.1104.123832` | Three numeric components with leading zeros removed for strict SemVer/PEP 440. |
+| .NET Assembly/File | `26.1104.1238.32` | Bounded `YY.MMDD.HHmm.ss`, with each numeric component normalized. |
 
 For example, display `26.0103.000507` has package identity `26.103.507` and assembly/file identity `26.103.5.7`. Midnight `00.0101.000000` maps to `0.101.0` / `0.101.0.0`. Calendar dates, leap years and clock ranges are validated. Comparisons normalize numeric components instead of comparing padded strings. The final `.NET` field retains seconds, so no second-level release information is lost. The six-digit clock is never used directly as a 16-bit assembly/file field.
 

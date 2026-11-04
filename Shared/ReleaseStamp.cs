@@ -3,8 +3,8 @@ namespace SiemensMCPServer
 {
     internal static partial class AppRelease
     {
-        public const string DisplayVersion = "26.1104.120656";
-        public const string PackageVersion = "26.1104.120656";
-        public const string AssemblyVersion = "26.1104.1206.56";
+        public const string DisplayVersion = "26.1104.123832";
+        public const string PackageVersion = "26.1104.123832";
+        public const string AssemblyVersion = "26.1104.1238.32";
     }
 }

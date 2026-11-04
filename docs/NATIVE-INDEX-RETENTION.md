@@ -118,8 +118,8 @@ child append and atomic replacement remain available. Each file still receives
 its own bounded read, SHA-256, file identity and security snapshot; claim access
 times remain suppressed. Original claim bytes, ACLs and all four timestamps remain
 part of the existing commit comparison. Directory pinning is scoped to one scan,
-not a persistent path cache. The same ten-second deadline is checked while
-enumerating reference entries as well as while reading them.
+not a persistent path cache. The selected automatic10s or manual30s budget is
+checked while enumerating reference entries as well as while reading them.
 
 Maintenance diagnostics contain only an allowlisted mode, phase, outcome, error
 category, HRESULT and phase durations. One finite record is buffered until the
