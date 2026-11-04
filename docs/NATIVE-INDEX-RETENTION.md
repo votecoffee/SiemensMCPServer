@@ -55,7 +55,13 @@ are outstanding; buffered raw records are bounded to40MiB, with the original
 8MiB per-file,32MiB aggregate,4096 reference-file and16384 entry limits.
 Directory scopes cache only original ancestor handle chains. Every traversal
 still inspects each original handle; inspection results are never cached.
-The10s scan,500ms short preflight,1s move and15s shutdown limits are unchanged.
+Automatic/background scans retain their10s budget. The explicit manual command
+uses a fixed30s budget for Prepare and the full fresh Apply/Restore validation,
+including its owner audit under the retained writer exclusions. It reports that
+budget on stderr and in the Prepare response. This selects no new launcher/CLI
+flag and changes no saved policy or plan schema. Cancellation, full reference
+inventory, stale-plan checks and original read joins remain required. The500ms
+short commit preflight,1s move and15s automatic-host shutdown limits are unchanged.
 
 Each fresh scan precomputes owner PID spellings. Reference matching recognizes
 whole ASCII digit runs of length1..10 in one pass and retains only requested PID

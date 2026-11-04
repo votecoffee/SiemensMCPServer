@@ -47,7 +47,7 @@ Routine native updates preserve the small launcher executable so its Siemens Ope
 
 Native retention compares Windows process-image paths without regard to capitalization while retaining exact PID/creation-time checks and resource uncertainty barriers. See [native lifecycle and retention](docs/NATIVE-INDEX-RETENTION.md).
 
-Reference scans overlap enumeration and file reads through four bounded lanes while preserving full hashes, text checks, ordered decisions and the existing scan deadline. At most five 8 MiB raw records can be buffered; metadata process memory limits remain unchanged.
+Reference scans overlap enumeration and file reads through four bounded lanes while preserving full hashes, text checks and ordered decisions. Automatic/background scans have a 10-second budget; the explicit manual maintenance command allows 30 seconds for Prepare and fresh Apply/Restore validation. At most five 8 MiB raw records can be buffered; metadata process memory limits remain unchanged.
 Reference matching precomputes owner PID spellings and recognizes complete ASCII digit runs without regex match/token allocation. Leading zeros remain significant, and generation/creation-time references retain literal, case-sensitive matching anywhere in each decoded file.
 
 The strict archival reader recognizes the exact idle-drain diagnostic emitted by local worker retirement, including its boolean release field. Unknown stages, extra payload fields and invented terminal outcomes still refuse archival. The normal retention target remains the configured metadata reserve; departed owners alone do not authorize removing every historical record from the active index.

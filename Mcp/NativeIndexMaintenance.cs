@@ -106,7 +106,8 @@ namespace SiemensMCPServer.Mcp
             if (claim.SchemaVersion != 1 || claim.Generation != id || !Hex(claim.SnapshotSha256, 64) || claim.State != "active" || claim.ExitCode != null || claim.Version.Length < 1 || claim.Version.Length > 64 || claim.NativeOutcome.Length > 1024) throw new InvalidDataException("Unknown claim schema/state; preserve index.");
             return new IndexEntry { Claim = claim, Preimage = preimage, OwnerObservation = NativeIndexWindows.OwnerState(claim.Owner) };
         }
-        private static void Deadline(Stopwatch clock) { if (clock.ElapsedMilliseconds > 10000) throw new IOException("Bounded index scan deadline exceeded; no commit."); }
+        private static void Deadline(Stopwatch clock, NativeIndexScanMode mode = NativeIndexScanMode.Automatic, CancellationToken stopping = default)
+            => NativeIndexScanBudget.Check(clock.ElapsedMilliseconds, mode, stopping);
         private static IEnumerable<string> References(string root, NativeIndexWindows.DirectoryScope directories, NativeReferenceReader readers, Action deadline) {
             var pending = new Stack<string>(); pending.Push(root); int count = 0;
             while (pending.Count != 0) {
@@ -202,19 +203,25 @@ namespace SiemensMCPServer.Mcp
                 if (MemberCanWrite(ownership, state, barrier, outcome)) foreach (var member in members) if (!Gone(NativeIndexWindows.OwnerState(member))) blockers.Add("resource-member-live-or-unverifiable:" + Path.GetFileName(path));
             }
         }
-        internal static IndexPlan Prepare(NativeReferenceFence fence, int reserve, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null) {
+        internal static IndexPlan Prepare(NativeReferenceFence fence, int reserve, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null)
+            => PrepareCore(fence, reserve, legacyCoverage, trace, NativeIndexScanMode.Automatic, default);
+        internal static IndexPlan PrepareManual(NativeReferenceFence fence, int reserve, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null, CancellationToken stopping = default)
+            => PrepareCore(fence, reserve, legacyCoverage, trace, NativeIndexScanMode.Manual, stopping);
+        private static IndexPlan PrepareCore(NativeReferenceFence fence, int reserve, Func<IndexClaim, bool>? legacyCoverage, NativeIndexTrace? trace, NativeIndexScanMode mode, CancellationToken stopping) {
+            stopping.ThrowIfCancellationRequested();
             using var codeScope = legacyCoverage == null ? new NativeLegacyCoverage(fence.Root) : null;
             trace?.Phase("epoch"); long epoch; using (fence.Exclusive()) epoch = fence.Epoch();
-            return Scan(fence, reserve, epoch, legacyCoverage ?? codeScope!.Covers, trace);
+            return Scan(fence, reserve, epoch, legacyCoverage ?? codeScope!.Covers, trace, mode, stopping);
         }
-        private static IndexPlan Scan(NativeReferenceFence fence, int reserve, long epoch, Func<IndexClaim, bool> legacyCoverage, NativeIndexTrace? trace = null) {
+        private static IndexPlan Scan(NativeReferenceFence fence, int reserve, long epoch, Func<IndexClaim, bool> legacyCoverage, NativeIndexTrace? trace = null, NativeIndexScanMode mode = NativeIndexScanMode.Automatic, CancellationToken stopping = default) {
             var clock = Stopwatch.StartNew(); using var directories = new NativeIndexWindows.DirectoryScope(fence.Root); string root = fence.Root; var plan = new IndexPlan { Root = root, Reserve = reserve, Epoch = epoch, Batch = Guid.NewGuid().ToString("N") };
+            void Check() => Deadline(clock, mode, stopping);
             trace?.Phase("claims"); plan.ActiveIds = Ids(root, directories); int required = Needed(plan.ActiveIds.Length, reserve);
-            var entries = plan.ActiveIds.Select(id => { Deadline(clock); return Entry(root, id, directories); }).ToArray();
+            var entries = plan.ActiveIds.Select(id => { Check(); return Entry(root, id, directories); }).ToArray();
             var blockers = new List<string>();
             trace?.Phase("retained-batches"); string retained = Path.Combine(root, "state", "retained-inactive");
             if (Directory.Exists(retained)) foreach (string batch in Directory.EnumerateDirectories(retained).Take(4097)) {
-                Deadline(clock); directories.Directory(batch);
+                Check(); directories.Directory(batch);
                 if (!Hex(Path.GetFileName(batch), 32) || !File.Exists(Path.Combine(batch, "plan.json"))) continue;
                 bool complete = File.Exists(Path.Combine(batch, "retained.json")), restored = File.Exists(Path.Combine(batch, "restored.json"));
                 if ((!complete && !restored) || !restored && Directory.EnumerateFiles(batch, "*.restore-intent.json").Any()) blockers.Add("incomplete-retention-batch:" + Path.GetFileName(batch));
@@ -225,14 +232,14 @@ namespace SiemensMCPServer.Mcp
                 else blockers.Add("legacy-or-unverifiable-writer:" + e.Claim.Generation);
             }
             plan.ProtectedLegacyIds = legacy.OrderBy(id => id, StringComparer.Ordinal).ToArray();
-            trace?.Phase("resources"); ResourceWriters(root, blockers, coveredOwners, () => Deadline(clock), directories);
+            trace?.Phase("resources"); ResourceWriters(root, blockers, coveredOwners, Check, directories);
             var hits = entries.ToDictionary(e => e.Claim.Generation, e => new List<string>());
             var matcher = new NativeReferenceMatcher(entries.Select(e => e.Claim).ToArray());
             var inventory = new List<object>();
             using var readers = new NativeReferenceReader(root);
-            trace?.Phase("enumerate"); var referencePaths = References(root, directories, readers, () => Deadline(clock)).OrderBy(p => p, StringComparer.Ordinal).ToArray();
-            trace?.Phase("references"); foreach (var input in readers.Read(referencePaths, () => Deadline(clock))) {
-                Deadline(clock); if (++plan.ReferenceFiles > 4096) throw new IOException("Reference file bound exceeded.");
+            trace?.Phase("enumerate"); var referencePaths = References(root, directories, readers, Check).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            trace?.Phase("references"); foreach (var input in readers.Read(referencePaths, Check)) {
+                Check(); if (++plan.ReferenceFiles > 4096) throw new IOException("Reference file bound exceeded.");
                 string path = input.Path; byte[] raw = input.Bytes; var metadata = input.Metadata; plan.ReferenceBytes += raw.Length;
                 if (plan.ReferenceBytes > 32 * 1024 * 1024) throw new IOException("Reference byte bound exceeded.");
                 string relative = path.Substring(root.Length + 1).Replace('\\', '/'); bool lifecycle = LifecycleOnly(root, relative, raw);
@@ -247,7 +254,7 @@ namespace SiemensMCPServer.Mcp
             trace?.Phase("finalize"); plan.ReferenceInventorySha256 = NativeIndexWindows.Hash(JsonSerializer.SerializeToUtf8Bytes(inventory, Json));
             plan.Selected = entries.Where(e => Gone(e.OwnerObservation) && e.References.Length == 0).OrderBy(e => e.Claim.Generation, StringComparer.Ordinal).Take(required).ToArray();
             if (plan.Selected.Length != required) blockers.Add("insufficient-unreferenced-proven-dead-claims");
-            plan.Blockers = blockers.ToArray(); Deadline(clock); return plan;
+            plan.Blockers = blockers.ToArray(); Check(); return plan;
         }
         private sealed class CommitLocks : IDisposable {
             private readonly List<IDisposable> leases = new List<IDisposable>();
@@ -272,7 +279,12 @@ namespace SiemensMCPServer.Mcp
         private static void ValidatePlan(NativeReferenceFence fence, IndexPlan p) {
             if (p.Format != "siemens-index-plan-v1" || p.Root != fence.Root || !Hex(p.Batch, 32) || !Hex(p.ReferenceInventorySha256, 64) || p.OriginalExit != "UNKNOWN" || p.NativeUncertaintyCleared || p.Blockers.Length != 0 || p.ProtectedLegacyIds.Any(id => !Hex(id, 32) || !p.ActiveIds.Contains(id)) || !p.ProtectedLegacyIds.SequenceEqual(p.ProtectedLegacyIds.Distinct().OrderBy(id => id, StringComparer.Ordinal)) || p.ActiveIds.Any(id => !Hex(id, 32)) || !p.ActiveIds.SequenceEqual(p.ActiveIds.Distinct().OrderBy(id => id, StringComparer.Ordinal)) || p.Selected.Length != Needed(p.ActiveIds.Length, p.Reserve) || p.Selected.Select(e => e.Claim.Generation).Distinct().Count() != p.Selected.Length || p.Selected.Any(e => !Hex(e.Claim.Generation, 32) || !p.ActiveIds.Contains(e.Claim.Generation) || p.ProtectedLegacyIds.Contains(e.Claim.Generation) || !Hex(e.Preimage.Sha256, 64) || e.References.Length != 0 || !Gone(e.OwnerObservation))) throw new InvalidDataException("Index plan is blocked or invalid.");
         }
-        internal static object Apply(NativeReferenceFence fence, IndexPlan plan, bool restore = false, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null) {
+        internal static object Apply(NativeReferenceFence fence, IndexPlan plan, bool restore = false, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null)
+            => ApplyCore(fence, plan, restore, legacyNames, legacyCoverage, trace, NativeIndexScanMode.Automatic, default);
+        internal static object ApplyManual(NativeReferenceFence fence, IndexPlan plan, bool restore = false, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null, CancellationToken stopping = default)
+            => ApplyCore(fence, plan, restore, legacyNames, legacyCoverage, trace, NativeIndexScanMode.Manual, stopping);
+        private static object ApplyCore(NativeReferenceFence fence, IndexPlan plan, bool restore, string[]? legacyNames, Func<IndexClaim, bool>? legacyCoverage, NativeIndexTrace? trace, NativeIndexScanMode mode, CancellationToken stopping) {
+            stopping.ThrowIfCancellationRequested();
             trace?.Phase("validate"); ValidatePlan(fence, plan);
             using var codeScope = legacyCoverage == null ? new NativeLegacyCoverage(fence.Root) : null;
             Func<IndexClaim, bool> covered = legacyCoverage ?? codeScope!.Covers;
@@ -283,13 +295,13 @@ namespace SiemensMCPServer.Mcp
             // outside both launcher mutexes and the resource-ledger byte. This
             // also resolves/pins scope and sources before a restore's short commit.
             var exclusionClock = Stopwatch.StartNew();
-            var fresh = Scan(fence, plan.Reserve, fence.Epoch(), covered, trace);
+            var fresh = Scan(fence, plan.Reserve, fence.Epoch(), covered, trace, mode, stopping);
             string? stalePhase = fresh.Epoch != plan.Epoch ? "epoch"
                 : fresh.Blockers.Length != 0 || !fresh.ProtectedLegacyIds.SequenceEqual(plan.ProtectedLegacyIds) ? "writer-eligibility"
                 : !restore && fresh.ReferenceInventorySha256 != plan.ReferenceInventorySha256 ? "references"
                 : !restore && !fresh.Selected.Select(e => e.Claim.Generation).SequenceEqual(plan.Selected.Select(e => e.Claim.Generation)) ? "claims" : null;
             if (stalePhase != null) { trace?.Phase(stalePhase); throw new IOException("Reference snapshot changed; prepare a new reviewed plan."); }
-            return CommitPrepared(fence, plan, fresh, restore, covered, exclusionClock, trace);
+            return CommitPrepared(fence, plan, fresh, restore, covered, exclusionClock, trace, stopping, scanMode: mode);
         }
         // Automatic selection has no externally reviewed snapshot to preserve.
         // Hash/select once INSIDE the same retained writer exclusions used by the
@@ -304,7 +316,7 @@ namespace SiemensMCPServer.Mcp
             try {
                 using (reference)
                 using (var legacy = new NativeLegacyAdmissionFence(legacyNames ?? NativeLegacyAdmissionFence.Names())) {
-                    var plan = Scan(fence, reserve, fence.Epoch(), covered, trace);
+                    var plan = Scan(fence, reserve, fence.Epoch(), covered, trace, NativeIndexScanMode.Automatic, stopping);
                     stopping.ThrowIfCancellationRequested();
                     if (plan.Blockers.Length != 0) return "retained-blocked:" + plan.Blockers[0];
                     if (plan.Selected.Length == 0) return "headroom-satisfied";
@@ -316,23 +328,23 @@ namespace SiemensMCPServer.Mcp
         }
         // Both entry points retain reference + all sixteen legacy exclusions.
         // No caller-controlled bypass, plan refresh, retry or move-intent replay.
-        private static object CommitPrepared(NativeReferenceFence fence, IndexPlan plan, IndexPlan fresh, bool restore, Func<IndexClaim, bool> covered, Stopwatch exclusionClock, NativeIndexTrace? trace, CancellationToken stopping = default, AutomaticAttempt? attempt = null) {
+        private static object CommitPrepared(NativeReferenceFence fence, IndexPlan plan, IndexPlan fresh, bool restore, Func<IndexClaim, bool> covered, Stopwatch exclusionClock, NativeIndexTrace? trace, CancellationToken stopping = default, AutomaticAttempt? attempt = null, NativeIndexScanMode scanMode = NativeIndexScanMode.Automatic) {
             // Original claim ownership is immutable. Recheck every potential
-            // writer under BOTH retained writer fences, within the same 10s scan
+            // writer under BOTH retained writer fences, within the selected scan
             // phase. An excluded original cannot dispatch or regain its birth
             // identity while we take the short ledger locks. New/removed claims
             // are caught by the exact index/epoch checks below. Keep this full
             // file/owner audit outside the 500ms launcher-lock preflight.
             var coveredOwners = new HashSet<string>(StringComparer.Ordinal);
             trace?.Phase("owner-audit"); foreach (string id in fresh.ActiveIds) {
-                stopping.ThrowIfCancellationRequested(); Deadline(exclusionClock);
+                stopping.ThrowIfCancellationRequested(); Deadline(exclusionClock, scanMode, stopping);
                 var e = Entry(fence.Root, id);
                 if (!Gone(e.OwnerObservation) && !Participates(fence.Root, e.Claim.Owner)) {
                     if (!covered(e.Claim)) throw new IOException("Legacy/unverifiable writer appeared; no commit.");
                     coveredOwners.Add(NativeLegacyCoverage.Key(e.Claim.Owner));
                 }
             }
-            stopping.ThrowIfCancellationRequested(); Deadline(exclusionClock);
+            stopping.ThrowIfCancellationRequested(); Deadline(exclusionClock, scanMode, stopping);
             string batch = Path.Combine(fence.Root, "state", "retained-inactive", plan.Batch); NativeIndexWindows.Ordinary(batch);
             var clock = Stopwatch.StartNew();
             trace?.Phase("commit"); using (var held = new CommitLocks(fence)) {
