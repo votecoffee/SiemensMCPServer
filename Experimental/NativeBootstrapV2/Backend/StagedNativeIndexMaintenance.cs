@@ -312,7 +312,7 @@ namespace SiemensMCPServer.Mcp
         // final CAS. Manual Apply/Restore above still take an independent full scan.
         internal static string Automatic(NativeReferenceFence fence, int reserve, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null, CancellationToken stopping = default, AutomaticAttempt? attempt = null)
             => AutomaticCore(fence, reserve, legacyNames, legacyCoverage, trace, stopping, attempt, NativeIndexScanMode.Automatic);
-        // ABI-v2 bootstrap only: fixed 10s scan + 2s preflight + independent 1s
+        // ABI-v2 bootstrap only: fixed 10s scan + 2s preflight + independent 3s
         // write/move phase. No caller flag and no fallback to manual recovery.
         internal static string BootstrapV2(NativeReferenceFence fence, int reserve, string[]? legacyNames = null, Func<IndexClaim, bool>? legacyCoverage = null, NativeIndexTrace? trace = null, CancellationToken stopping = default, AutomaticAttempt? attempt = null)
             => AutomaticCore(fence, reserve, legacyNames, legacyCoverage, trace, stopping, attempt, NativeIndexScanMode.BootstrapV2);
@@ -402,7 +402,7 @@ namespace SiemensMCPServer.Mcp
                     WriteNew(Path.Combine(batch, restore ? "restored.json" : "retained.json"), new { format = "siemens-index-result-v1", originalExit = "UNKNOWN", nativeUncertaintyCleared = false, count = selected.Length, active = after.Length });
                     return new { state = restore ? "restored" : "retained-inactive-unknown", archive = batch, active = after.Length, free = 128 - after.Length, reserve = plan.Reserve, moved = selected.Length, originalExit = "UNKNOWN", nativeUncertaintyCleared = false, elapsedMilliseconds = clock.ElapsedMilliseconds,
                         commitPreflightBudgetMilliseconds = NativeIndexCommitBudget.PreflightMilliseconds(scanMode), manualCommitPreflightBudgetMilliseconds = NativeIndexCommitBudget.ManualPreflightMilliseconds, automaticCommitPreflightBudgetMilliseconds = NativeIndexCommitBudget.AutomaticPreflightMilliseconds,
-                        moveBudgetMilliseconds = NativeIndexCommitBudget.MoveMilliseconds, moveBudgetStarts = scanMode == NativeIndexScanMode.Manual || scanMode == NativeIndexScanMode.BootstrapV2 ? "before-first-batch-or-intent-write" : "commit-preflight", manualNominalLockWindowMilliseconds = NativeIndexCommitBudget.ManualNominalWindowMilliseconds, boundedTail = "Final inventory/result write and handle release remain after the last move check." };
+                        moveBudgetMilliseconds = scanMode == NativeIndexScanMode.BootstrapV2 ? NativeIndexCommitBudget.BootstrapMoveMilliseconds : NativeIndexCommitBudget.MoveMilliseconds, moveBudgetStarts = scanMode == NativeIndexScanMode.Manual || scanMode == NativeIndexScanMode.BootstrapV2 ? "before-first-batch-or-intent-write" : "commit-preflight", manualNominalLockWindowMilliseconds = NativeIndexCommitBudget.ManualNominalWindowMilliseconds, boundedTail = "Final inventory/result write and handle release remain after the last move check." };
                 } finally { foreach (var file in claims) file.Dispose(); }
             }
         }

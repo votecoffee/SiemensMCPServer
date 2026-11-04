@@ -158,8 +158,9 @@ public sealed class BootstrapV2Tests
         Assert.Equal(500, NativeIndexCommitBudget.PreflightMilliseconds(NativeIndexScanMode.Automatic)); Assert.Equal(2000, NativeIndexCommitBudget.PreflightMilliseconds(NativeIndexScanMode.Manual));
         NativeIndexCommitBudget.CheckBootstrapPreflight(907); NativeIndexCommitBudget.CheckBootstrapPreflight(2000);
         Assert.Equal(NativeIndexCommitBudget.BootstrapPreflightExceeded, Assert.Throws<IOException>(() => NativeIndexCommitBudget.CheckBootstrapPreflight(2001)).Message);
-        NativeIndexCommitBudget.CheckBootstrapMoves(1000);
-        Assert.Equal(NativeIndexCommitBudget.BootstrapMoveExceeded, Assert.Throws<IOException>(() => NativeIndexCommitBudget.CheckBootstrapMoves(1001)).Message);
+        NativeIndexCommitBudget.CheckBootstrapMoves(3000);
+        Assert.Equal(1000, NativeIndexCommitBudget.MoveMilliseconds); // ordinary automatic/manual unchanged
+        Assert.Equal(NativeIndexCommitBudget.BootstrapMoveExceeded, Assert.Throws<IOException>(() => NativeIndexCommitBudget.CheckBootstrapMoves(3001)).Message);
         using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
         Assert.Throws<OperationCanceledException>(() => NativeIndexCommitBudget.BeginBootstrapMoves(cancelled.Token));
         Assert.Throws<OperationCanceledException>(() => NativeIndexCommitBudget.CheckBootstrapPreflight(907, cancelled.Token));

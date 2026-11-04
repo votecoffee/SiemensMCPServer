@@ -13,9 +13,9 @@ namespace SiemensMCPServer.Mcp
         internal const int ManualPreflightMilliseconds = 2000;
         internal const int MoveMilliseconds = 1000;
         internal const int BootstrapPreflightMilliseconds = 2000;
-        internal const int BootstrapMoveMilliseconds = 1000;
+        internal const int BootstrapMoveMilliseconds = 3000;
         internal const string BootstrapPreflightExceeded = "Short commit preflight deadline exceeded (bootstrap v2 2000 ms); no move.";
-        internal const string BootstrapMoveExceeded = "Commit deadline exceeded (bootstrap v2 move phase 1000 ms); preserve partial batch and do not retry.";
+        internal const string BootstrapMoveExceeded = "Commit deadline exceeded (bootstrap v2 move phase 3000 ms); preserve partial batch and do not retry.";
         internal const int ManualNominalWindowMilliseconds = ManualPreflightMilliseconds + MoveMilliseconds;
         internal const string ManualPreflightExceeded = "Manual commit preflight deadline exceeded (2000 ms); no move.";
         internal const string ManualMoveExceeded = "Manual move deadline exceeded (1000 ms); preserve partial batch and do not retry.";

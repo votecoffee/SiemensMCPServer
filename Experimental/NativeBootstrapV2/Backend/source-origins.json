@@ -36,13 +36,13 @@
       "source": "Mcp/NativeIndexCommitBudget.cs",
       "sourceSha256": "5810c77c6aeafa02e5927698a934f7364544674588714cc4de5764e4e0e89af8",
       "copy": "StagedNativeIndexCommitBudget.cs",
-      "copySha256": "93248bf32245af11e478c81d7cf23d868f707c0598487b07dffe8308ce6dc4f7"
+      "copySha256": "a04fce1e451d39020181f5e33bfd887ee744bf0d0bba75de8d316beacb9a7755"
     },
     {
       "source": "Mcp/NativeIndexMaintenance.cs",
       "sourceSha256": "05317d7fe299d1f65a0232d8076b56a302ba3057a56aa36cba28a85a0011ddc4",
       "copy": "StagedNativeIndexMaintenance.cs",
-      "copySha256": "701f949934a841b046a4ece13cd063327aec75cacf2f98c53c9d1f831dda24ff"
+      "copySha256": "e0d9c85b50fb7c00ba7235ac3d4c9243aee6372869bea4c9cb905acbfca92e2d"
     },
     {
       "source": "Mcp/NativeIndexTrace.cs",
