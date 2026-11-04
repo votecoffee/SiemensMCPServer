@@ -50,6 +50,7 @@
     <Compile Include="../MaintenancePublisher/ExactIndependentCleanupPublication.cs" Link="ExactIndependentCleanupPublication.cs" />
     <Compile Include="../MaintenancePublisher/ExactStdioCleanupPublication.cs" Link="ExactStdioCleanupPublication.cs" />
     <Compile Include="../MaintenancePublisher/ExactFourReadersPublication.cs" Link="ExactFourReadersPublication.cs" />
+    <Compile Include="../MaintenancePublisher/ExactReferenceMatcherPublication.cs" Link="ExactReferenceMatcherPublication.cs" />
     <Compile Include="../Mcp/NativeLegacyAdmissionFence.cs" Link="NativeLegacyAdmissionFence.cs" />
     <Compile Include="../Mcp/NativeLegacyWriterScope.cs" Link="NativeLegacyWriterScope.cs" />
     <Compile Include="../Mcp/ExtensionPlanStore.cs" Link="ExtensionPlanStore.cs" />

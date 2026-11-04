@@ -94,3 +94,13 @@ deadline remain unchanged. The prior installed Prepare refusal remains a failure
 Publication requires independent exact review and preserves the full historical
 acceptance chain. One supported normal-state Prepare after installation is a
 separate required attempt; fixture timing does not establish installed success.
+
+The reference-matcher gate supports only settled `26.1104.113050` to exact
+`26.1104.120656`, with `-ReferenceMatcher` and
+`Publish-ReviewedReferenceMatcherMaintenance.ps1`. It binds the 569-case old/new
+source-oracle parity and component allocation/timing control, plus the retained
+installed four-reader deadline refusal. ASCII whole digit runs, leading-zero
+spelling, ordinal literal matches and full file coverage remain unchanged.
+The fixed package, full earlier acceptance chain, independent source/operator
+review and approved launcher identity remain required. One later installed
+Prepare is separate from component performance; no native acceptance is expanded.
