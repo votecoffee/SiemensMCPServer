@@ -82,3 +82,15 @@ the complete source delta and independent review. Those controls are not an
 execution of the exact prior runtime binary. Original errors, unbound/blocked
 ownership gates, limits and approved launcher assets stay preserved. Final
 normal saved-data read/drain/EOF verification remains a separate step.
+
+The four-reader gate supports only settled `26.1104.010313` to exact
+`26.1104.113050`, with `-FourReaders` and
+`Publish-ReviewedFourReadersMaintenance.ps1`. It binds the retained two-reader
+component failure, four-reader ordering/backpressure/failure-join control and
+complete reference-inventory comparison. The per-file limit remains 8 MiB;
+four lanes plus the current record have a declared 40 MiB raw-buffer bound.
+Metadata memory, process/admission caps, full file/path checks and the 10-second
+deadline remain unchanged. The prior installed Prepare refusal remains a failure.
+Publication requires independent exact review and preserves the full historical
+acceptance chain. One supported normal-state Prepare after installation is a
+separate required attempt; fixture timing does not establish installed success.
