@@ -18,7 +18,7 @@
       "source": "Mcp/NativeLifecycleDiagnostics.cs",
       "sourceSha256": "79ae0f7794a113a60617f28cd57269fcdc7217f8a8b095ed41cb43456d6316ca",
       "copy": "StagedNativeLifecycleDiagnostics.cs",
-      "copySha256": "da891ef2f08126ca6690d4031c7cf5fd2e94608fbb62ae5382386d21638f4f31"
+      "copySha256": "026ee6114eac6d3d070662da4e92fcc4e3c31f61bb25f7fa7b87f6d3db87f1a0"
     },
     {
       "source": "Mcp/ResourceOwnership.cs",
@@ -42,7 +42,13 @@
       "source": "Mcp/NativeIndexMaintenance.cs",
       "sourceSha256": "05317d7fe299d1f65a0232d8076b56a302ba3057a56aa36cba28a85a0011ddc4",
       "copy": "StagedNativeIndexMaintenance.cs",
-      "copySha256": "b6c87d38b9fdc19d748ec8f5e08ebb6a63d6a79920a9c9043a56318373c7d415"
+      "copySha256": "701f949934a841b046a4ece13cd063327aec75cacf2f98c53c9d1f831dda24ff"
+    },
+    {
+      "source": "Mcp/NativeIndexTrace.cs",
+      "sourceSha256": "1969a5c943cd2732711e1fb436c7c1a2127bbad9cad5dd2da9fc56e9aebecfd4",
+      "copy": "StagedNativeIndexTrace.cs",
+      "copySha256": "c061df04d3c547cfef68d672f53506e71374606543d12650e7792b4befa6109f"
     }
   ],
   "hashEncoding": "UTF-8 with CRLF normalized to LF"

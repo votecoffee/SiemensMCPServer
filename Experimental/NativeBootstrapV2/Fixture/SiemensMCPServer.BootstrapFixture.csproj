@@ -14,7 +14,7 @@
     <Compile Include="../Backend/StagedNativeIndexMaintenance.cs" Link="NativeIndexMaintenance.cs" />
     <Compile Include="../Backend/StagedNativeIndexScanBudget.cs" Link="NativeIndexScanBudget.cs" />
     <Compile Include="../Backend/StagedNativeIndexCommitBudget.cs" Link="NativeIndexCommitBudget.cs" />
-    <Compile Include="../../../Mcp/NativeIndexTrace.cs" Link="NativeIndexTrace.cs" />
+    <Compile Include="../Backend/StagedNativeIndexTrace.cs" Link="NativeIndexTrace.cs" />
     <Compile Include="../../../Mcp/NativeIndexWakeup.cs" Link="NativeIndexWakeup.cs" />
     <Compile Include="../../../Mcp/NativeReferenceReader.cs" Link="NativeReferenceReader.cs" />
     <Compile Include="../../../Mcp/NativeReferenceMatcher.cs" Link="NativeReferenceMatcher.cs" />

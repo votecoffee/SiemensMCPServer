@@ -78,7 +78,8 @@ namespace SiemensMCPServer.Mcp
                 if ((!string.Equals(Path.GetFileName(image), "SiemensMCPServer.NativeLauncher.exe", StringComparison.OrdinalIgnoreCase) && !string.Equals(Path.GetFileName(image), SiemensMCPServer.Experimental.NativeBootstrapV2.BootstrapWireV2.LauncherName, StringComparison.OrdinalIgnoreCase))) return;
                 string root = Path.GetDirectoryName(image)!;
                 var owner = new { pid = process.Id, creationFileTime = process.StartTime.ToUniversalTime().ToFileTimeUtc().ToString(System.Globalization.CultureInfo.InvariantCulture), image };
-                recorder = new NativeStageRecorder(Path.Combine(root, "state", "launcher-stages", process.Id + "-" + owner.creationFileTime + ".jsonl"), owner);
+                string category = Path.GetFileName(image).Equals(SiemensMCPServer.Experimental.NativeBootstrapV2.BootstrapWireV2.LauncherName, StringComparison.OrdinalIgnoreCase) ? "bootstrap-v2-stages" : "launcher-stages";
+                recorder = new NativeStageRecorder(Path.Combine(root, "state", category, process.Id + "-" + owner.creationFileTime + ".jsonl"), owner);
                 Record("backend-entered");
             } catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is System.Security.SecurityException) { recorder = null; }
         }

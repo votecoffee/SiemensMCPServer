@@ -23,7 +23,7 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
         // The production adapter above always uses the complete existing audit.
         internal static RecoveryResultV2 RunCore(NativeReferenceFence fence, int reserve, CancellationToken stopping, string[]? fixtureNames = null, Func<IndexClaim, bool>? fixtureCoverage = null) {
             var attempt = new NativeIndexMaintenance.AutomaticAttempt();
-            var trace = new NativeIndexTrace("automatic", details => NativeLifecycleDiagnostics.Record("index-maintenance", details));
+            var trace = new NativeIndexTrace("bootstrap-v2", details => NativeLifecycleDiagnostics.Record("index-maintenance", details));
             string outcome = "refused"; Exception? failure = null;
             int Count() {
                 string active = Path.Combine(fence.Root, "state", "active");

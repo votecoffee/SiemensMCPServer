@@ -121,6 +121,25 @@ public sealed class BootstrapV2Tests
         Console.WriteLine(JsonSerializer.Serialize(new { root, state = "source-fixture-128-to-96-before-own-claim-97-to-96", originalClaims = 128, retained = 32, originalMetadataPreserved = true, mcpConnections = 0, nativeCalls = 0, jobAdmissionTested = false, appDomainBridgeTested = false }));
     }
     [Fact]
+    public void BootstrapDiagnosticsKeepTheirOwnModeAndClassifyFixedDeadlines() {
+        foreach (var sample in new[] {
+            new { Mode = "bootstrap-v2", Error = NativeIndexCommitBudget.BootstrapPreflightExceeded, Code = "commit-deadline" },
+            new { Mode = "bootstrap-v2", Error = NativeIndexCommitBudget.BootstrapMoveExceeded, Code = "commit-deadline" },
+            new { Mode = "bootstrap-v2", Error = "Bounded index scan deadline exceeded; no commit.", Code = "scan-deadline" },
+            new { Mode = "automatic", Error = "Short commit preflight deadline exceeded.", Code = "commit-deadline" } }) {
+            object? captured = null; var trace = new NativeIndexTrace(sample.Mode, value => captured = value);
+            trace.Phase("commit"); trace.Finish("refused", new IOException(sample.Error));
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(captured)); var detail = doc.RootElement;
+            Assert.True(NativeIndexTrace.Valid(detail)); Assert.Equal(sample.Mode, detail.GetProperty("mode").GetString()); Assert.Equal(sample.Code, detail.GetProperty("error").GetString());
+        }
+        string root = Path.Combine(Path.GetTempPath(), "unused-bootstrap-diagnostic");
+        var owner = new IndexOwner { Pid = 123, CreationFileTime = "134000000000000123", Image = Path.Combine(root, BootstrapWireV2.LauncherName) };
+        byte[] raw = JsonSerializer.SerializeToUtf8Bytes(new { format = "siemens-native-stage-v1", utc = DateTimeOffset.UtcNow.ToString("o"), identity = owner,
+            stage = "backend-entered", details = (object?)null, observedTerminal = "UNKNOWN", nativeOutcome = "Inspect native journals separately; this is lifecycle metadata." }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        Assert.True(NativeIndexMaintenance.LifecycleOnly(root, "state/bootstrap-v2-stages/" + owner.Pid + "-" + owner.CreationFileTime + ".jsonl", raw));
+        Assert.True(NativeIndexMaintenance.LifecycleOnly(root, "state/launcher-stages/" + owner.Pid + "-" + owner.CreationFileTime + ".jsonl", raw));
+    }
+    [Fact]
     public void BootstrapClockIsExplicitAndKeepsAutomaticAndManualLimits() {
         Assert.Equal(10000, NativeIndexScanBudget.Milliseconds(NativeIndexScanMode.BootstrapV2));
         Assert.Equal(10000, NativeIndexScanBudget.Milliseconds(NativeIndexScanMode.Automatic)); Assert.Equal(30000, NativeIndexScanBudget.Milliseconds(NativeIndexScanMode.Manual));

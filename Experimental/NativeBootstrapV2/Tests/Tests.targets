@@ -6,6 +6,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeIndexMaintenance.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeIndexScanBudget.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeIndexCommitBudget.cs" />
+    <Compile Remove="../Mcp/NativeIndexTrace.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Backend/StagedNativeIndexTrace.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Contracts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Coordinator.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Wire.cs" />

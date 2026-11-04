@@ -136,7 +136,9 @@ namespace SiemensMCPServer.Mcp
                 if (p.Format != "siemens-index-participant-v1" || p.Contract != "execution-reference-fence-v1" || p.Reserve < 1 || p.Reserve > 64 || relative != "state/index-participants/" + p.Owner.Pid + "-" + p.Owner.CreationFileTime + ".json") throw new InvalidDataException("Unknown participant evidence.");
                 return true;
             }
-            if (!relative.StartsWith("state/launcher-stages/", StringComparison.Ordinal)) return false;
+            string? lifecyclePrefix = relative.StartsWith("state/launcher-stages/", StringComparison.Ordinal) ? "state/launcher-stages/"
+                : relative.StartsWith("state/bootstrap-v2-stages/", StringComparison.Ordinal) ? "state/bootstrap-v2-stages/" : null;
+            if (lifecyclePrefix == null) return false;
             // Only the exact bounded stage schema is lifecycle-only. A native
             // work-admission stage is retained and still is not native acceptance.
             if (raw.Length > 32768) throw new InvalidDataException("Oversized lifecycle evidence.");
@@ -149,12 +151,14 @@ namespace SiemensMCPServer.Mcp
                 string[] stageFields = { "format", "utc", "identity", "stage", "details", "observedTerminal", "nativeOutcome" };
                 if (!v.EnumerateObject().Select(p => p.Name).OrderBy(p => p).SequenceEqual(stageFields.OrderBy(p => p)) || v.GetProperty("format").GetString() != "siemens-native-stage-v1" || v.GetProperty("observedTerminal").GetString() != "UNKNOWN" || v.GetProperty("nativeOutcome").GetString() != "Inspect native journals separately; this is lifecycle metadata." || !DateTimeOffset.TryParse(v.GetProperty("utc").GetString(), out _) || !allowed.Contains(v.GetProperty("stage").GetString()!)) throw new InvalidDataException("Unknown lifecycle schema.");
                 var owner = Decode<IndexOwner>(Encoding.UTF8.GetBytes(v.GetProperty("identity").GetRawText()));
-                if (relative != "state/launcher-stages/" + owner.Pid + "-" + owner.CreationFileTime + ".jsonl") throw new InvalidDataException("Lifecycle identity mismatch.");
+                if (relative != lifecyclePrefix + owner.Pid + "-" + owner.CreationFileTime + ".jsonl") throw new InvalidDataException("Lifecycle identity mismatch.");
+                if (lifecyclePrefix == "state/bootstrap-v2-stages/" && !NativeIndexWindows.SameImage(owner.Image, Path.Combine(root, SiemensMCPServer.Experimental.NativeBootstrapV2.BootstrapWireV2.LauncherName))) throw new InvalidDataException("V2 lifecycle original image mismatch.");
                 // Details must match the stage-specific producer shape, not arbitrary nested payload.
                 string stage = v.GetProperty("stage").GetString()!; var details = v.GetProperty("details");
                 string[] fields = stage == "stop-requested" ? new[] { "code", "reason" } : stage == "main-return-intent" || stage == "forced-drain-exit-intent" ? new[] { "code" } : stage == "backend-error" ? new[] { "type" } : Array.Empty<string>();
                 if (stage == "index-maintenance") {
                     if (!NativeIndexTrace.Valid(details)) throw new InvalidDataException("Unknown maintenance diagnostic details.");
+                    if (details.GetProperty("mode").GetString() == "bootstrap-v2" && lifecyclePrefix != "state/bootstrap-v2-stages/") throw new InvalidDataException("Bootstrap mode requires its exact v2 evidence path.");
                 }
                 else if (stage == "local-idle-drained") {
                     if (details.ValueKind != JsonValueKind.Object || !details.EnumerateObject().Select(p => p.Name).SequenceEqual(new[] { "executionReleased" })
