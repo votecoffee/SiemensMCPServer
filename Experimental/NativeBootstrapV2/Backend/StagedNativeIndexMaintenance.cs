@@ -142,7 +142,8 @@ namespace SiemensMCPServer.Mcp
             // Only the exact bounded stage schema is lifecycle-only. A native
             // work-admission stage is retained and still is not native acceptance.
             if (raw.Length > 32768) throw new InvalidDataException("Oversized lifecycle evidence.");
-            var allowed = new HashSet<string>(new[] { "backend-entered", "metadata-lifetime-installed", "stop-requested", "host-stopping", "work-admission-requested", "main-return-intent", "backend-error", "forced-drain-exit-intent", "index-maintenance", "local-idle-drained" });
+            var allowed = new HashSet<string>(new[] { "backend-entered", "metadata-lifetime-installed", "stop-requested", "host-stopping", "work-admission-requested", "main-return-intent", "backend-error", "forced-drain-exit-intent", "index-maintenance", "local-idle-drained",
+                "bootstrap-recovery-returned", "bootstrap-claim-requested", "bootstrap-claim-refused", "bootstrap-claim-acquired", "bootstrap-observer-drained", "bootstrap-sdk-dispatch", "bootstrap-sdk-build-start", "bootstrap-sdk-built", "bootstrap-sdk-run-entered", "bootstrap-sdk-run-returned" });
             int rows = 0;
             foreach (string line in new UTF8Encoding(false, true).GetString(raw).Split('\n')) {
                 if (line.Length == 0) continue;

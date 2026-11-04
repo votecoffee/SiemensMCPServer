@@ -13,6 +13,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)../Wire.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Launcher/OwnGenerationV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/ExistingRecoveryV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Backend/BootstrapObserverHandoffV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2Tests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2ResourceTests.cs" />
   </ItemGroup>

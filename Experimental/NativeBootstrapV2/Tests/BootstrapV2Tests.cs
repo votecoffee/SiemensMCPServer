@@ -11,6 +11,26 @@ using Xunit;
 
 public sealed class BootstrapV2Tests
 {
+    private sealed class Observer : IDisposable
+    {
+        internal int Disposals; internal bool Fail;
+        public void Dispose() { Disposals++; if (Fail) throw new IOException("sanitized observer drain failure"); }
+    }
+    [Theory]
+    [InlineData(false)][InlineData(true)]
+    public void ObserverDrainsExactlyOnceBeforeSdkAndFailureNeverDispatches(bool fail) {
+        var observer = new Observer { Fail = fail }; var handoff = new BootstrapObserverHandoffV2(observer); bool dispatched = false;
+        int Dispatch() { Assert.False(handoff.ObserverActive); Assert.Equal(1, observer.Disposals); dispatched = true; return 0; }
+        if (fail) {
+            Assert.Throws<IOException>(() => handoff.RunSdkOnce(Dispatch)); Assert.False(dispatched);
+            Assert.Throws<IOException>(() => handoff.Dispose()); Assert.Equal(1, observer.Disposals);
+        } else {
+            Assert.Equal(0, handoff.RunSdkOnce(Dispatch)); Assert.True(dispatched); handoff.Dispose(); handoff.Dispose(); Assert.Equal(1, observer.Disposals);
+        }
+        Assert.Throws<InvalidOperationException>(() => handoff.RunSdkOnce(Dispatch)); Assert.Equal(1, observer.Disposals);
+        var cancelledObserver = new Observer(); var cancelled = new BootstrapObserverHandoffV2(cancelledObserver); cancelled.Dispose();
+        Assert.Throws<InvalidOperationException>(() => cancelled.RunSdkOnce(() => throw new Exception("cancelled lifetime cannot dispatch"))); Assert.Equal(1, cancelledObserver.Disposals);
+    }
     private sealed class Lifetime : IBootstrapLifetimeV2
     {
         internal readonly CancellationTokenSource Cancel = new CancellationTokenSource();

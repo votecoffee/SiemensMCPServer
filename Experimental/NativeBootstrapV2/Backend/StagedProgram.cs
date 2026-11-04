@@ -55,6 +55,7 @@ namespace SiemensMCPServer.Mcp
                 if (NativeHostLifetime.Identity == null) throw new InvalidOperationException("Pre-admission lifetime missing.");
                 // Bounded pre-claim recovery has already completed in this root.
                 if (!explicitArtifactRoot && initial.McpArtifactRoot.Length != 0) root = initial.McpArtifactRoot;
+                NativeLifecycleDiagnostics.Record("bootstrap-sdk-build-start");
                 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
                 builder.Logging.ClearProviders();
                 builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
@@ -78,10 +79,13 @@ namespace SiemensMCPServer.Mcp
                     runtimeInstance?.BeginStop(); NativeHostLifetime.InputEnded();
                 }), Console.OpenStandardOutput()).WithTools<McpTools>().WithTools<NativeGuidanceTools>();
                 using (var host = builder.Build()) {
+                    NativeLifecycleDiagnostics.Record("bootstrap-sdk-built");
                     var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
                     lifetime.ApplicationStopping.Register(() => { NativeLifecycleDiagnostics.Record("host-stopping"); runtimeInstance?.BeginStop(); NativeHostLifetime.BeginDrain("host-or-stdio-completion"); });
                     NativeHostLifetime.BindStop(lifetime.StopApplication);
+                    NativeLifecycleDiagnostics.Record("bootstrap-sdk-run-entered");
                     await host.RunAsync().ConfigureAwait(false);
+                    NativeLifecycleDiagnostics.Record("bootstrap-sdk-run-returned");
                 }
                 // Cancellation forbids delayed/new attempts. Join the current
                 // unit before a clean return; the already-running drain fence

@@ -6,7 +6,7 @@
       "source": "Mcp/Program.cs",
       "sourceSha256": "4227661681eb9c69ed5d28d3fd76471c628448dd365fb18ed6488b8282665530",
       "copy": "StagedProgram.cs",
-      "copySha256": "08c3323e2480d6ef12f4040ac41a47431163478af42f8278d1b106d63619e734"
+      "copySha256": "acc3ca55827d3a2a1b643bac1753b299ae1d5df41a78131cc0c4666d4914f39d"
     },
     {
       "source": "Mcp/NativeReferenceFence.cs",
@@ -42,7 +42,7 @@
       "source": "Mcp/NativeIndexMaintenance.cs",
       "sourceSha256": "05317d7fe299d1f65a0232d8076b56a302ba3057a56aa36cba28a85a0011ddc4",
       "copy": "StagedNativeIndexMaintenance.cs",
-      "copySha256": "e0d9c85b50fb7c00ba7235ac3d4c9243aee6372869bea4c9cb905acbfca92e2d"
+      "copySha256": "9c59b086300275b5ce7c03561b7205dcf36910d925b4af6975fd325977546507"
     },
     {
       "source": "Mcp/NativeIndexTrace.cs",

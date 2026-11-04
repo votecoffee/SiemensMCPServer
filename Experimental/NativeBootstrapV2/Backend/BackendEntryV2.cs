@@ -43,9 +43,12 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
                 return new Lifetime(context, input);
             } catch { input.Dispose(); throw; }
         }
-        public RecoveryResultV2 RecoverBeforeOwnClaim(BootstrapContextV2 context, IBootstrapLifetimeV2 lifetime) => ExistingRecoveryV2.Run(context, lifetime);
+        public RecoveryResultV2 RecoverBeforeOwnClaim(BootstrapContextV2 context, IBootstrapLifetimeV2 lifetime) {
+            var result = ExistingRecoveryV2.Run(context, lifetime); NativeLifecycleDiagnostics.Record("bootstrap-recovery-returned"); return result;
+        }
         public IOwnClaimTicketV2? TryAcquireOwnClaim(BootstrapContextV2 context, IBootstrapLifetimeV2 lifetime) {
-            lifetime.Stopping.ThrowIfCancellationRequested(); var token = bridge.AcquireOwnClaim();
+            lifetime.Stopping.ThrowIfCancellationRequested(); NativeLifecycleDiagnostics.Record("bootstrap-claim-requested"); var token = bridge.AcquireOwnClaim();
+            NativeLifecycleDiagnostics.Record(token == null ? "bootstrap-claim-refused" : "bootstrap-claim-acquired");
             return token == null ? null : new RemoteTicket(bridge, token);
         }
         public int RunMcp(BootstrapContextV2 context, IBootstrapLifetimeV2 lifetime, IOwnClaimTicketV2 claim) {
@@ -53,7 +56,12 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
             string[] args = { "--tia-version=" + selected.TiaVersion, "--settings-file=" + Path.Combine(context.PhysicalRoot, "settings", "safeguards.json"),
                 "--artifact-root=" + Path.Combine(context.PhysicalRoot, "state", "sessions"), "--extensions-root=" + Path.Combine(context.PhysicalRoot, "extensions") };
             if (selected.AllowWrites) args = args.Concat(new[] { "--allow-writes" }).ToArray();
-            return SiemensMCPServer.Mcp.Program.RunAsync(args).GetAwaiter().GetResult();
+            if (!(lifetime is Lifetime own) || !context.Root.Same(own.Root)) throw new InvalidOperationException("Original local lifetime required for SDK handoff.");
+            return own.RunSdkOnce(() => {
+                NativeLifecycleDiagnostics.Record("bootstrap-observer-drained"); lifetime.Stopping.ThrowIfCancellationRequested();
+                NativeLifecycleDiagnostics.Record("bootstrap-sdk-dispatch");
+                return SiemensMCPServer.Mcp.Program.RunAsync(args).GetAwaiter().GetResult();
+            });
         }
         public bool ConfirmOriginalPrivateDrain(BootstrapContextV2 context, IBootstrapLifetimeV2 lifetime, IOwnClaimTicketV2 claim) {
             if (!HostDisposed || !context.Root.Same(claim.Root)) return false;
@@ -64,16 +72,17 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
         }
         private sealed class Lifetime : IBootstrapLifetimeV2
         {
-            private readonly BootstrapInputV2 input;
+            private readonly BootstrapObserverHandoffV2 handoff;
             private readonly BootstrapContextV2 context;
-            internal Lifetime(BootstrapContextV2 context, BootstrapInputV2 input) { this.context = context; this.input = input; }
+            internal Lifetime(BootstrapContextV2 context, BootstrapInputV2 input) { this.context = context; handoff = new BootstrapObserverHandoffV2(input); }
             public OriginalActorV2 Root => context.Root;
             public int ProcessLimit => 1;
             public int MemoryMiB => context.MetadataMemoryMiB;
             public int MetadataConnections => context.MetadataConnections;
             public bool DiscoveryChargeHeld => NativeHostLifetime.Identity != null;
             public CancellationToken Stopping => NativeHostLifetime.Stopping;
-            public void Dispose() => input.Dispose(); // Job and discovery charge stay until OS teardown.
+            internal int RunSdkOnce(Func<int> dispatch) => handoff.RunSdkOnce(dispatch);
+            public void Dispose() => handoff.Dispose(); // Job and discovery charge stay until OS teardown.
         }
         private sealed class RemoteTicket : IOwnClaimTicketV2
         {

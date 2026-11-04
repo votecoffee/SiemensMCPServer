@@ -15,6 +15,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)StagedNativeIndexTrace.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ExistingRecoveryV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapInputV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BootstrapObserverHandoffV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BackendEntryV2.cs" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)../SiemensMCPServer.NativeBootstrapV2.csproj" />
   </ItemGroup>
