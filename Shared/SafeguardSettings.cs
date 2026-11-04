@@ -72,6 +72,8 @@ namespace SiemensMCPServer
         public int ControlQueueCapacity { get; set; } = 16;
         [Category("5. Request limits (host restart)"), DisplayName("Worker response timeout (seconds)"), Description("1..600. Applies to pure feature workers. Native Siemens operations are never aborted on a timeout.")]
         public int WorkerTimeoutSeconds { get; set; } = 30;
+        [Category("5. Request limits (host restart)"), DisplayName("Local worker idle timeout (seconds)"), Description("0..3600, default 30. Zero disables automatic retirement. After local-only work is idle and all request lanes are empty, drain private workers and attempt to release execution. Any instantiated native session requires explicit detach. Uncertain cleanup is retained without automatic retry.")]
+        public int LocalWorkerIdleSeconds { get; set; } = 30;
         [Category("6. Project scope"), DisplayName("Required project path"), Description("Optional exact absolute project path. Empty permits any explicitly selected project. Applies to both the desktop and MCP, including already attached sessions.")]
         public string RequiredProjectPath { get; set; } = "";
         [Category("7. Evidence locations"), DisplayName("Desktop import evidence folder"), Description("Empty uses the per-user DesktopTransfers folder. Never changes the original source files.")]
@@ -109,6 +111,7 @@ namespace SiemensMCPServer
             Range(AnalysisQueueCapacity, 1, 1000, nameof(AnalysisQueueCapacity));
             Range(ControlQueueCapacity, 1, 1000, nameof(ControlQueueCapacity));
             Range(WorkerTimeoutSeconds, 1, 600, nameof(WorkerTimeoutSeconds));
+            Range(LocalWorkerIdleSeconds, 0, 3600, nameof(LocalWorkerIdleSeconds));
             ValidatePath(RequiredProjectPath); ValidatePath(DesktopEvidenceRoot); ValidatePath(McpArtifactRoot);
         }
         private static void Range(int value, int min, int max, string name)

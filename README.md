@@ -51,6 +51,8 @@ Reference scans overlap enumeration and file reads through two bounded lanes whi
 
 Completed request payloads are released while the connection stays idle. Private worker cleanup requires every recorded member to have departed; live or unqueryable members retain the original cleanup receipt and recovery barrier. These lifecycle source checks do not establish installation or native engineering acceptance.
 
+Local-only worker execution retires after 30 idle seconds by default, using the existing verified drain and fence-release path. The GUI exposes a 0–3600 second timeout; zero disables it. An instantiated native session, active work or queued request prevents automatic retirement. Subsequent local requests reacquire execution and workers on demand. Completed worker frames and first-request execution contexts are released without disconnecting the frontend.
+
 The [scoped maintenance validator](docs/NATIVE-MAINTENANCE-ACCEPTANCE.md) recognizes an exact reviewed retention follow-up while retaining the original native acceptance chain. The follow-up still requires its own candidate metadata and automatic-retention proof plus independent review before installation.
 
 The separate [exact maintenance publisher](MaintenancePublisher/README.md) validates fixed transitions through `142259`, the `160728` image-case repair, the `164025` bounded reference reader and the `181203` idle-lifecycle repair. Its operator manifest, exact approvals, retained proof chain and current installation preimage must match; publication and final normal-route verification remain separate.

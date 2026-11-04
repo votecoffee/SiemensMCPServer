@@ -34,6 +34,8 @@ The default file is `%LOCALAPPDATA%\SiemensMCPServer\safeguards.json`. **Save se
 
 Permissions, project scope, confirmations and preview limits are read again for subsequent operations. Already dispatched native work finishes under its existing transaction rules; editing settings does not abort it. New scheduler limits, worker timeouts and the MCP artifact location require restarting/reconnecting the host. Extension reload does not rebuild the host scheduler.
 
+**Local worker idle timeout (seconds)** is GUI editable: default 30, range 0–3600, with zero disabling automatic retirement. New hosts drain local-only workers after that idle interval only when no request is active/queued and no native session exists. Native sessions, previews and uncertain attachments require explicit detach. Retirement never saves or closes TIA, and uncertain cleanup is retained without automatic retry.
+
 Source version 0.21.0 adds **Maximum connected MCP chats**, read for each frontend admission. Lowering the ceiling keeps existing connections alive and rejects new ones until capacity is available. This bounds lightweight connections; native transactions remain serialized. Service startup is explicit. These [process-lifetime changes](LIFETIME-MANAGEMENT.md) still require isolated runtime acceptance before deployment.
 
 Source version 0.22.0 also adds **Maximum owned software resources** (default 32, 1–256 across supervisor generations) and **Maximum processes per owned tree** (default 64, 1–256 including the supervisor). New supervisors/trees and native-host startup apply these ceilings. Limits do not erase uncertain claims or authorize native cleanup. See [resource ownership](RESOURCE-OWNERSHIP.md) for ledger/recovery and pending native acceptance.

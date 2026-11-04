@@ -37,29 +37,21 @@ namespace SiemensMCPServer.Extensions
                 string recipePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "recipes.json");
                 if (File.Exists(recipePath) && new FileInfo(recipePath).Length > 65536) throw new ArgumentException("Recipe catalog is too large.");
                 var recipes = new FeatureRecipes(module, File.Exists(recipePath) ? File.ReadAllText(recipePath, Encoding.UTF8) : null);
-                string? line; bool firstFrame = true;
-                while ((line = ExtensionWire.ReadLine(Console.In)) != null)
-                {
-                    // .NET Framework's Process.StandardInput can emit a UTF-8 BOM
-                    // when started from a UTF-8 console. Normalize only the first
-                    // transport frame; later frames retain strict JSON parsing.
-                    if (firstFrame && line.StartsWith("\uFEFF", StringComparison.Ordinal)) line = line.Substring(1);
-                    firstFrame = false;
-                    var request = JsonSerializer.Deserialize<ExtensionRequest>(line, ExtensionWire.Options)!;
-                    var response = new ExtensionResponse { Id = request.Id };
-                    try
-                    {
-                        if (request.Operation == "$hello") response.Result = ExtensionWire.Json(new ExtensionHello {
-                            Protocol = ExtensionWire.Protocol, Module = module, Version = AppRelease.Canonical(AppRelease.Identity(Assembly.GetExecutingAssembly())), Operations = FeatureOperations.Describe(module).Concat(recipes.Operations).ToArray()
-                        });
-                        else response.Result = recipes.TryExecute(request.Operation, request.Input, out var preset) ? preset : FeatureOperations.Execute(module, request.Operation, request.Input);
-                    }
-                    catch (Exception ex) { response.Error = ex.GetBaseException().Message; }
-                    Console.WriteLine(ExtensionWire.Serialize(response));
-                }
+                ExtensionFramePump.Run(Console.In, Console.Out, request => Dispatch(module, recipes, request));
                 return 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+        }
+        private static ExtensionResponse Dispatch(string module, FeatureRecipes recipes, ExtensionRequest request)
+        {
+            var response = new ExtensionResponse { Id = request.Id };
+            try {
+                if (request.Operation == "$hello") response.Result = ExtensionWire.Json(new ExtensionHello {
+                    Protocol = ExtensionWire.Protocol, Module = module, Version = AppRelease.Canonical(AppRelease.Identity(Assembly.GetExecutingAssembly())), Operations = FeatureOperations.Describe(module).Concat(recipes.Operations).ToArray()
+                });
+                else response.Result = recipes.TryExecute(request.Operation, request.Input, out var preset) ? preset : FeatureOperations.Execute(module, request.Operation, request.Input);
+            } catch (Exception ex) { response.Error = ex.GetBaseException().Message; }
+            return response;
         }
     }
 }

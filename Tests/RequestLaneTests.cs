@@ -12,6 +12,20 @@ using Xunit;
 public sealed class RequestLaneTests
 {
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (RequestLane lane, WeakReference payload) CreateLaneInsideRequestContext()
+    {
+        var ambient = new AsyncLocal<object?> { Value = new byte[16 * 1024 * 1024] };
+        var weak = new WeakReference(ambient.Value);
+        var lane = new RequestLane("neutral-context", 1, 4);
+        ambient.Value = null;
+        return (lane, weak);
+    }
+    [Fact] public void LaneThreadsDoNotKeepTheCreatingRequestContextAlive()
+    {
+        var created = CreateLaneInsideRequestContext(); using var lane = created.lane;
+        Assert.True(SpinWait.SpinUntil(() => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return !created.payload.IsAlive; }, TimeSpan.FromSeconds(3)));
+    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static WeakReference[] CompleteLargeRequest(RequestLane lane)
     {
         var input = new byte[16 * 1024 * 1024];

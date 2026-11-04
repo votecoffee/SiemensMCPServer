@@ -62,6 +62,7 @@ public sealed class SafeguardTests
     [InlineData("{\"maxOwnedResources\":0}")][InlineData("{\"maxOwnedResources\":257}")]
     [InlineData("{\"maxProcessTreeSize\":0}")][InlineData("{\"maxProcessTreeSize\":257}")]
     [InlineData("{\"stdioDrainTimeoutSeconds\":0}")][InlineData("{\"stdioDrainTimeoutSeconds\":601}")]
+    [InlineData("{\"localWorkerIdleSeconds\":-1}")][InlineData("{\"localWorkerIdleSeconds\":3601}")]
     public void InvalidPolicyNeverFallsBackOrOverwritesEvidence(string json)
     {
         using var temp = new Scratch(); string path = Path.Combine(temp.Root, "safeguards.json"); File.WriteAllText(path, json);
@@ -113,6 +114,7 @@ public sealed class SafeguardTests
         Assert.Contains(properties, p => p.Name == "MaxMcpFrontends" && !p.IsReadOnly);
         Assert.Contains(properties, p => p.Name == "MaxMetadataFrontends" && !p.IsReadOnly);
         Assert.Contains(properties, p => p.Name == "MetadataJobMemoryMiB" && !p.IsReadOnly);
+        Assert.Contains(properties, p => p.Name == "LocalWorkerIdleSeconds" && !p.IsReadOnly);
         Assert.Contains(properties, p => p.Name == "MaxOwnedJobMemoryMiB" && !p.IsReadOnly);
         Assert.Contains(properties, p => p.Name == "IdentityChecks" && p.IsReadOnly);
         foreach (var property in properties) Assert.False(string.IsNullOrEmpty(property.Category));

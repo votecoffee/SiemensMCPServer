@@ -73,7 +73,7 @@ namespace SiemensMCPServer.Mcp
             internal Slot(string name, int count)
             {
                 var ready = new ManualResetEventSlim(); Exception? error = null;
-                new Thread(() => {
+                var thread = new Thread(() => {
                     Mutex? held = null;
                     try {
                         for (int i = 0; i < count; i++) {
@@ -86,7 +86,9 @@ namespace SiemensMCPServer.Mcp
                     finally { ready.Set(); }
                     try { if (held != null) release.Wait(); }
                     finally { if (held != null) { held.ReleaseMutex(); held.Dispose(); } closed.Set(); }
-                }) { IsBackground = true, Name = "SiemensNativeWorkLease" }.Start();
+                }) { IsBackground = true, Name = "SiemensNativeWorkLease" };
+                if (ExecutionContext.IsFlowSuppressed()) thread.Start();
+                else using (ExecutionContext.SuppressFlow()) thread.Start();
                 if (!ready.Wait(TimeSpan.FromSeconds(5))) { release.Set(); throw new InvalidOperationException("Native execution admission exceeded its deadline; no work dispatched."); }
                 ready.Dispose();
                 if (error != null || Index < 0) { release.Set(); throw new InvalidOperationException("Native execution capacity unavailable; discovery remains connected. Detach an idle workspace or wait for its owner to release it. No worker or native operation was dispatched.", error); }

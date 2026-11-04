@@ -65,6 +65,7 @@ namespace SiemensMCPServer.Mcp
         private readonly ExtensionManager extensions;
         private readonly Func<string, IFeatureEngine, IHmiSession>? sessionFactory;
         private readonly ReaderWriterLockSlim work = new ReaderWriterLockSlim(LockRecursionPolicy.SupportsRecursion);
+        private readonly LocalWorkerIdleRetirement idleWorkers;
 
         public OpennessRuntime(string? version, string artifactRoot, bool allowWrites, string? extensionsRoot = null, int analysisParallelism = 2,
             Func<string, IFeatureEngine, IHmiSession>? sessionFactory = null, SafeguardStore? safeguards = null)
@@ -79,6 +80,7 @@ namespace SiemensMCPServer.Mcp
             local = new RequestLane("Local analysis", analysisParallelism, startupSettings.AnalysisQueueCapacity);
             control = new RequestLane("Request control", 1, startupSettings.ControlQueueCapacity);
             native = new RequestLane("TIA Openness STA", 1, startupSettings.NativeQueueCapacity, sta: true, cleanup: () => session?.Dispose());
+            idleWorkers = new LocalWorkerIdleRetirement(startupSettings.LocalWorkerIdleSeconds, TryRetireLocalWorkers);
         }
 
         public Task<object> ListExtensions(CancellationToken token) => control.Enqueue(() => Work(() => extensions.List(new {
@@ -122,7 +124,8 @@ namespace SiemensMCPServer.Mcp
             selectedEngineeringVersion = TiaPortalAssemblyResolver.SelectedEngineeringVersion ?? requestedVersion,
             writesEnabled = allowWrites && safeguards.Current().McpWritesEnabled, artifactRoot,
             safeguardsFile = safeguards.FilePath, safeguards = safeguards.Current(),
-            startupRequestLimits = new { startupSettings.NativeQueueCapacity, startupSettings.AnalysisQueueCapacity, startupSettings.ControlQueueCapacity, startupSettings.WorkerTimeoutSeconds },
+            startupRequestLimits = new { startupSettings.NativeQueueCapacity, startupSettings.AnalysisQueueCapacity, startupSettings.ControlQueueCapacity, startupSettings.WorkerTimeoutSeconds, startupSettings.LocalWorkerIdleSeconds },
+            localWorkerIdle = idleWorkers.Snapshot(),
             launchWritePermission = allowWrites
         }, token, workRequired: false);
 
@@ -178,7 +181,11 @@ namespace SiemensMCPServer.Mcp
         private object Work(Func<object> operation)
         {
             work.EnterReadLock();
-            try { NativeWorkAdmission.EnsureActive(); return operation(); }
+            try {
+                idleWorkers.Enter();
+                try { NativeWorkAdmission.EnsureActive(); return operation(); }
+                finally { idleWorkers.Leave(); }
+            }
             finally { work.ExitReadLock(); }
         }
 
@@ -197,18 +204,37 @@ namespace SiemensMCPServer.Mcp
             return value.StartsWith("V", StringComparison.OrdinalIgnoreCase) ? "V" + value.Substring(1) : "V" + value;
         }
 
+        private bool DrainLocalWorkers()
+        {
+            extensions.ResetWorkers();
+            return NativeWorkAdmission.ReleaseAfterDrain();
+        }
+        private bool TryRetireLocalWorkers()
+        {
+            if (Volatile.Read(ref disposed) != 0 || !work.TryEnterWriteLock(0)) return false;
+            try {
+                // No Siemens API or native object is touched by this timer. Even
+                // an instantiated/uncertain native session requires explicit detach.
+                if (session != null || native.Busy || local.Busy || control.Busy) return false;
+                bool released = DrainLocalWorkers();
+                NativeLifecycleDiagnostics.Record("local-idle-drained", new { executionReleased = released });
+                return true;
+            } finally { work.ExitWriteLock(); }
+        }
+
         public Task<object> Detach(CancellationToken token) => Enqueue(() => {
             work.EnterWriteLock();
             try {
                 session?.Dispose(); session = null;
-                extensions.ResetWorkers();
-                bool released = NativeWorkAdmission.ReleaseAfterDrain();
+                bool released = DrainLocalWorkers();
+                idleWorkers.Disarm();
                 return new { attached = false, nativeApplicationClosed = false, projectSaved = false, previewsDiscarded = true,
                     executionReleased = released, execution = NativeWorkAdmission.Snapshot() };
             } finally { work.ExitWriteLock(); }
         }, token, workRequired: false);
         public void BeginStop()
         {
+            idleWorkers.Dispose();
             control.BeginStop(); local.BeginStop(); native.BeginStop();
         }
         public void Dispose()

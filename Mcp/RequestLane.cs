@@ -56,7 +56,10 @@ namespace SiemensMCPServer.Mcp
 #endif
                     thread.SetApartmentState(ApartmentState.STA);
                 }
-                thread.Start();
+                // Capture request telemetry explicitly on Item; the long-lived
+                // lane itself must not inherit the first caller's request context.
+                if (ExecutionContext.IsFlowSuppressed()) thread.Start();
+                else using (ExecutionContext.SuppressFlow()) thread.Start();
             }
         }
         public Task<object> Enqueue(Func<object> operation, CancellationToken token, string operationName)
@@ -78,6 +81,7 @@ namespace SiemensMCPServer.Mcp
         }
         public Task<object> EnqueueSnapshot(Func<object> operation, CancellationToken token, string operationName)
             => Enqueue(() => JsonSerializer.SerializeToElement(operation(), JsonDefaults.Options), token, operationName);
+        internal bool Busy { get { lock (sync) return pending.Count != 0 || running.Count != 0; } }
         private void CancelQueued(Item item)
         {
             CancellationTokenRegistration registration;

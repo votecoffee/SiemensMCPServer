@@ -144,10 +144,12 @@ namespace SiemensMCPServer.Mcp
                 bound = true;
                 input = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false, true)) { AutoFlush = true };
                 // Drain stderr continuously with bounded retained diagnostics.
-                stderrTask = Task.Run(() => {
+                Action drainErrors = () => {
                     try { int c; while ((c = process.StandardError.Read()) >= 0) lock (errors) { if (errors.Length >= 4096) errors.Remove(0, 2048); errors.Append((char)c); } }
                     catch (ObjectDisposedException) { } catch (IOException) { }
-                });
+                };
+                if (ExecutionContext.IsFlowSuppressed()) stderrTask = Task.Run(drainErrors);
+                else using (ExecutionContext.SuppressFlow()) stderrTask = Task.Run(drainErrors);
                 Hello = ExtensionWire.Parse<ExtensionHello>(Call("$hello", new { }));
                 if (Hello.Protocol != ExtensionWire.Protocol || Hello.Module != bundle.Manifest.Module || !AppRelease.Equivalent(Hello.Version, bundle.Manifest.Version)
                     || Hello.Operations == null || Hello.Operations.Length == 0 || Hello.Operations.Length > 100
