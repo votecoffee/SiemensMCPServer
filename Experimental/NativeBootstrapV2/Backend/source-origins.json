@@ -42,7 +42,7 @@
       "source": "Mcp/NativeIndexMaintenance.cs",
       "sourceSha256": "05317d7fe299d1f65a0232d8076b56a302ba3057a56aa36cba28a85a0011ddc4",
       "copy": "StagedNativeIndexMaintenance.cs",
-      "copySha256": "9c59b086300275b5ce7c03561b7205dcf36910d925b4af6975fd325977546507"
+      "copySha256": "e780fd5af8b96d18b3def8f02b9e97479d57dad5d2477e7584142894342ee648"
     },
     {
       "source": "Mcp/NativeIndexTrace.cs",

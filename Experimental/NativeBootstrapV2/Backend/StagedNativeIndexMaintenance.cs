@@ -347,9 +347,14 @@ namespace SiemensMCPServer.Mcp
             // are caught by the exact index/epoch checks below. Keep this full
             // file/owner audit outside the selected launcher-lock preflight.
             var coveredOwners = new HashSet<string>(StringComparer.Ordinal);
+            // Bootstrap reuses the existing retained-directory proof for this
+            // independent full audit. Every claim still gets a fresh bounded
+            // read, hash, security/file/time snapshot and original-owner query;
+            // every original ancestor handle is rechecked on each open.
+            using var bootstrapAuditDirectories = scanMode == NativeIndexScanMode.BootstrapV2 ? new NativeIndexWindows.DirectoryScope(fence.Root) : null;
             trace?.Phase("owner-audit"); foreach (string id in fresh.ActiveIds) {
                 stopping.ThrowIfCancellationRequested(); Deadline(exclusionClock, scanMode, stopping);
-                var e = Entry(fence.Root, id);
+                var e = Entry(fence.Root, id, bootstrapAuditDirectories);
                 if (!Gone(e.OwnerObservation) && !Participates(fence.Root, e.Claim.Owner)) {
                     if (!covered(e.Claim)) throw new IOException("Legacy/unverifiable writer appeared; no commit.");
                     coveredOwners.Add(NativeLegacyCoverage.Key(e.Claim.Owner));
