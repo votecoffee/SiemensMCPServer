@@ -13,14 +13,17 @@ public class NativeReferenceConcurrencyTests
 {
     // Exercise the production scheduler with controlled read completions. This
     // creates no MCP connection, process, admission lease or native resource.
-    private static IEnumerable<int> Read(NativeReferenceReader reader, int count, Func<string, int, int> read)
+    private static IEnumerable<int> Read(NativeReferenceReader reader, int count, Func<string, int, int> read, Func<int, int>? bufferedBytes)
     {
         var method = typeof(NativeReferenceReader).GetMethod("Prefetch", BindingFlags.Instance | BindingFlags.NonPublic)!.MakeGenericMethod(typeof(int));
-        return (IEnumerable<int>)method.Invoke(reader, new object[] { Enumerable.Range(0, count).Select(n => n.ToString()).ToArray(), (Action)(() => { }), read })!;
+        return (IEnumerable<int>)method.Invoke(reader, new object?[] { Enumerable.Range(0, count).Select(n => n.ToString()).ToArray(), (Action)(() => { }), read, bufferedBytes })!;
     }
 
-    [Fact]
-    public async Task FourReadsOverlapButValidationStaysOrderedAndFailureJoinsOriginalReads()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FourReadsOverlapButValidationStaysOrderedAndFailureJoinsOriginalReads(bool readAhead, bool largeRecords)
     {
         string root = Path.Combine(Environment.GetEnvironmentVariable("SIEMENS_MCP_DIAGNOSTIC_ROOT") ?? Path.GetTempPath(), "FourReaderControl-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -28,10 +31,13 @@ public class NativeReferenceConcurrencyTests
         using var entered = new CountdownEvent(4);
         using var firstYield = new ManualResetEventSlim();
         using var consume = new ManualResetEventSlim();
+        using var secondYield = new ManualResetEventSlim();
+        using var consumeSecond = new ManualResetEventSlim();
         var gates = Enumerable.Range(0, 4).Select(_ => new ManualResetEventSlim()).ToArray();
         int active = 0, peak = 0, calls = 0;
         var laneActive = new int[4];
         var result = new List<int>();
+        Func<int, int>? bufferedBytes = readAhead ? _ => largeRecords ? NativeReferenceReader.MaximumFileBytes : 1 : null;
         Task consumer = Task.Run(() => {
             foreach (int value in Read(reader, 8, (path, lane) => {
                 int n = int.Parse(path);
@@ -45,9 +51,10 @@ public class NativeReferenceConcurrencyTests
                     if (n < 4) { entered.Signal(); Assert.True(gates[n].Wait(TimeSpan.FromSeconds(10))); }
                     return n;
                 } finally { Interlocked.Decrement(ref active); Interlocked.Decrement(ref laneActive[lane]); }
-            })) {
+            }, bufferedBytes)) {
                 result.Add(value);
                 if (result.Count == 1) { firstYield.Set(); Assert.True(consume.Wait(TimeSpan.FromSeconds(10))); }
+                if (result.Count == 2) { secondYield.Set(); Assert.True(consumeSecond.Wait(TimeSpan.FromSeconds(10))); }
             }
         });
         try {
@@ -55,12 +62,19 @@ public class NativeReferenceConcurrencyTests
             gates[3].Set(); gates[2].Set(); gates[1].Set();
             Assert.False(firstYield.IsSet);
             gates[0].Set(); Assert.True(firstYield.Wait(TimeSpan.FromSeconds(3)));
-            Assert.Equal(4, Volatile.Read(ref calls)); // validation has not requested another record
-            consume.Set(); await consumer.WaitAsync(TimeSpan.FromSeconds(5));
+            if (readAhead) Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref calls) == 5, TimeSpan.FromSeconds(3)));
+            Assert.Equal(readAhead ? 5 : 4, Volatile.Read(ref calls)); // validation has not requested another record
+            consume.Set();
+            Assert.True(secondYield.Wait(TimeSpan.FromSeconds(3)));
+            int secondExpected = readAhead && !largeRecords ? 6 : 5;
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref calls) == secondExpected, TimeSpan.FromSeconds(3)));
+            Assert.Equal(secondExpected, Volatile.Read(ref calls)); // two large records delay the next refill
+            consumeSecond.Set();
+            await consumer.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(Enumerable.Range(0, 8), result);
             Assert.Equal(4, peak); Assert.Equal(0, active);
         } finally {
-            foreach (var gate in gates) gate.Set(); consume.Set();
+            foreach (var gate in gates) gate.Set(); consume.Set(); consumeSecond.Set();
             try { await consumer.WaitAsync(TimeSpan.FromSeconds(5)); }
             finally { foreach (var gate in gates) gate.Dispose(); }
         }
@@ -77,7 +91,7 @@ public class NativeReferenceConcurrencyTests
                 else Assert.True(releaseOriginals.Wait(TimeSpan.FromSeconds(10)));
                 return n;
             } finally { Interlocked.Decrement(ref originalReads); }
-        }).ToArray());
+        }, bufferedBytes).ToArray());
         try {
             Assert.True(failingEntered.Wait(TimeSpan.FromSeconds(3)));
             fail.Set(); Assert.True(failureObserved.Wait(TimeSpan.FromSeconds(3)));

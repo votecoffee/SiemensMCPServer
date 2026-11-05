@@ -243,7 +243,9 @@ namespace SiemensMCPServer.Mcp
             var inventory = new List<object>();
             using var readers = new NativeReferenceReader(root);
             trace?.Phase("enumerate"); var referencePaths = References(root, directories, readers, Check).OrderBy(p => p, StringComparer.Ordinal).ToArray();
-            trace?.Phase("references"); foreach (var input in readers.Read(referencePaths, Check)) {
+            trace?.Phase("references");
+            var records = mode == NativeIndexScanMode.BootstrapV2 ? readers.ReadAhead(referencePaths, Check) : readers.Read(referencePaths, Check);
+            foreach (var input in records) {
                 Check(); if (++plan.ReferenceFiles > 4096) throw new IOException("Reference file bound exceeded.");
                 string path = input.Path; byte[] raw = input.Bytes; var metadata = input.Metadata; plan.ReferenceBytes += raw.Length;
                 if (plan.ReferenceBytes > 32 * 1024 * 1024) throw new IOException("Reference byte bound exceeded.");

@@ -32,32 +32,41 @@ namespace SiemensMCPServer.Mcp
             if (paths.Length > 16384) throw new IOException("Reference directory bound exceeded.");
             return Prefetch(paths, deadline, (path, lane) => new AttributeRecord { Path = path, Attributes = directories[lane]!.Attributes(path) });
         }
-        internal IEnumerable<Record> Read(string[] sortedPaths, Action deadline) {
+        internal IEnumerable<Record> Read(string[] sortedPaths, Action deadline) => ReadFiles(sortedPaths, deadline, readAhead: false);
+        internal IEnumerable<Record> ReadAhead(string[] sortedPaths, Action deadline) => ReadFiles(sortedPaths, deadline, readAhead: true);
+        private IEnumerable<Record> ReadFiles(string[] sortedPaths, Action deadline, bool readAhead) {
             if (sortedPaths.Length > 4096) throw new IOException("Reference file bound exceeded.");
             return Prefetch(sortedPaths, deadline, (path, lane) => {
                 using var file = new NativeIndexWindows.FileLease(path, directories: directories[lane]);
                 byte[] bytes = file.Read(MaximumFileBytes, out var metadata);
                 return new Record { Path = path, Bytes = bytes, Metadata = metadata };
-            });
+            }, readAhead ? (Func<Record, int>)(record => record.Bytes.Length) : null);
         }
         internal static IEnumerable<Record> Read(string root, string[] sortedPaths, Action deadline) {
             using var reader = new NativeReferenceReader(root);
             foreach (var record in reader.Read(sortedPaths, deadline)) yield return record;
         }
-        private IEnumerable<T> Prefetch<T>(string[] paths, Action deadline, Func<string, int, T> read) {
+        private IEnumerable<T> Prefetch<T>(string[] paths, Action deadline, Func<string, int, T> read, Func<T, int>? bufferedBytes = null) {
             if (Interlocked.CompareExchange(ref active, 1, 0) != 0) throw new IOException("Reference reader already has an active bounded pass.");
             using var stop = new CancellationTokenSource();
             var pending = new Task<T>?[Readers];
+            int previousBytes = 0;
             try {
                 for (int lane = 0; lane < Readers && lane < paths.Length; lane++) pending[lane] = Start(lane, lane);
                 for (int index = 0; index < paths.Length; index++) {
                     deadline(); int lane = index % Readers;
                     T record = pending[lane]!.GetAwaiter().GetResult(); pending[lane] = null;
-                    deadline(); yield return record;
-                    // Resume only after caller validation. At most four tasks
-                    // exist, each retaining the original per-file checks.
+                    deadline();
                     int next = index + Readers;
-                    if (next < paths.Length) { deadline(); pending[lane] = Start(lane, next); }
+                    // The consumer may still hold its previous record until
+                    // MoveNext returns. Budget that pair as one maximum-size
+                    // file before refilling the fourth lane ahead of the yield.
+                    int bytes = bufferedBytes?.Invoke(record) ?? 0;
+                    bool refillAhead = bufferedBytes != null && bytes <= MaximumFileBytes - previousBytes;
+                    previousBytes = bytes;
+                    if (refillAhead && next < paths.Length) pending[lane] = Start(lane, next);
+                    yield return record;
+                    if (!refillAhead && next < paths.Length) { deadline(); pending[lane] = Start(lane, next); }
                 }
             } finally {
                 stop.Cancel();
