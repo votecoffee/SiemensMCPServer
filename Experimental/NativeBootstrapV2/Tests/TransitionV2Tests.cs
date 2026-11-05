@@ -20,13 +20,13 @@ public sealed class TransitionV2Tests
         internal readonly Dictionary<string, NativeIndexWindows.Snapshot> Before = new Dictionary<string, NativeIndexWindows.Snapshot>();
         internal string PlanHash = "", ReviewHash = "";
         internal TransitionPlanV2 Plan = null!;
-        internal Fixture() {
+        internal Fixture(bool v1AllowWrites = false) {
             Root = Path.Combine(Outer, "installed"); Directory.CreateDirectory(Root); Directory.CreateDirectory(Path.Combine(Root, "launcher", "snapshots")); Directory.CreateDirectory(Path.Combine(Root, "settings"));
             foreach (string name in TransitionV2.FrozenNames) { string path = Path.Combine(Root, name); File.WriteAllBytes(path, Encoding.UTF8.GetBytes("sanitized frozen " + name)); TransitionV2.Read(path, 4096, out var meta); Before.Add(name, meta); }
             File.WriteAllBytes(Path.Combine(Root, "settings", "safeguards.json"), Encoding.UTF8.GetBytes("{\"schemaVersion\":1}"));
             string oldRuntime = "r/" + new string('a', 16), directory = Selection.Safe(Root, oldRuntime); Directory.CreateDirectory(directory);
             var oldFiles = new[] { "SiemensMCPServer.Mcp.exe", "SiemensMCPServer.Mcp.exe.config", "one.dll", "two.json" }.Select(name => { byte[] raw = Encoding.UTF8.GetBytes(name); File.WriteAllBytes(Path.Combine(directory, name), raw); return new Payload { Path = name, Bytes = raw.Length, Sha256 = Selection.Hash(raw) }; }).ToArray();
-            byte[] oldSnapshot = TransitionV2.Encode(new Snapshot { SchemaVersion = 1, Profile = "direct-native", Version = "sanitized-old", PackageSha256 = new string('a', 64), Runtime = oldRuntime, TiaVersion = "V15.1", AllowWrites = false, Files = oldFiles });
+            byte[] oldSnapshot = TransitionV2.Encode(new Snapshot { SchemaVersion = 1, Profile = "direct-native", Version = "sanitized-old", PackageSha256 = new string('a', 64), Runtime = oldRuntime, TiaVersion = "V15.1", AllowWrites = v1AllowWrites, Files = oldFiles });
             string oldHash = Selection.Hash(oldSnapshot); File.WriteAllBytes(Path.Combine(Root, "launcher", "snapshots", oldHash + ".json"), oldSnapshot); File.WriteAllBytes(Path.Combine(Root, "launcher", "current.json"), TransitionV2.Encode(new Pointer { SchemaVersion = 1, SnapshotSha256 = oldHash }));
             PackagePath = Path.Combine(Outer, "review-only.zip"); PlanPath = Path.Combine(Outer, "plan.json"); ReviewPath = Path.Combine(Outer, "review.json");
             var members = new Dictionary<string, byte[]>(StringComparer.Ordinal);

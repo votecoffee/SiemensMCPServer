@@ -27,7 +27,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)../Publisher/PackageV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Publisher/TransitionV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Publisher/BackendUpdateV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Publisher/WritePromotionV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TransitionV2Tests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BackendUpdateV2Tests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)WritePromotionV2Tests.cs" />
   </ItemGroup>
 </Project>

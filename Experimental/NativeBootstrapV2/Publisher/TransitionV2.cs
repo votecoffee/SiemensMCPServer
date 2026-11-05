@@ -32,6 +32,36 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2.Publisher
         internal static void External(string path, string root) {
             Selection.NoLinks(path); if (Path.GetFullPath(path).StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Keep package/review/plan outside the managed root.");
         }
+        // The caller holds the shared publication lock and the reference writer lease.
+        internal static void ReplaceV2Selector(string root, string journal, string previousHash, byte[] next, byte[] intent,
+            Action prepareReplacement, NativeIndexWindows.Snapshot? expected = null) {
+            string pointer = V2Path(root);
+            string temporary = PathIn(root, "launcher/.bootstrap-v2-backend-" + Path.GetFileName(journal) + ".json");
+            string backup = Path.Combine(journal, "previous-selector.json");
+            NativeIndexWindows.Snapshot preimage;
+            // ReplaceFileW needs write access after the strict lease closes.
+            // Keep the sharing observation handle to prove the original reaches backup.
+            using var original = new NativeIndexWindows.FileLease(pointer);
+            using (var strict = new NativeIndexWindows.FileLease(pointer, true)) {
+                strict.Read(4096, out preimage);
+                original.Read(4096, out var observed);
+                if (preimage.Sha256 != previousHash || !ApprovalSame(preimage, observed) || (expected != null && !ApprovalSame(preimage, expected)))
+                    throw new IOException("Selector CAS observation/preimage differs.");
+                WriteNew(Path.Combine(journal, "publish-intent.json"), intent);
+                WriteNew(temporary, next);
+                prepareReplacement();
+                strict.Read(4096, out var latest);
+                original.Read(4096, out observed);
+                if (!ApprovalSame(preimage, latest) || !ApprovalSame(latest, observed) || !strict.PhysicalPath().Equals(pointer, StringComparison.OrdinalIgnoreCase) || !original.PhysicalPath().Equals(pointer, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Original selector changed before releasing strict preimage lease.");
+                preimage = latest;
+            }
+            if (!original.PhysicalPath().Equals(pointer, StringComparison.OrdinalIgnoreCase)) throw new IOException("Original selector moved before CAS.");
+            File.Replace(temporary, pointer, backup);
+            Read(backup, 4096, out var prior);
+            if (!original.PhysicalPath().Equals(backup, StringComparison.OrdinalIgnoreCase) || prior.Sha256 != previousHash || prior.FileId != preimage.FileId || prior.Volume != preimage.Volume || HashFile(pointer, 4096) != Selection.Hash(next))
+                throw new IOException("Selector CAS readback uncertain; retain intent and backup without replay.");
+        }
         internal static bool ApprovalSame(NativeIndexWindows.Snapshot a, NativeIndexWindows.Snapshot b) => a.Volume == b.Volume && a.FileId == b.FileId && a.Bytes == b.Bytes && a.Sha256 == b.Sha256 && a.Created == b.Created && a.Written == b.Written && a.Attributes == b.Attributes && a.OwnerGroupDacl == b.OwnerGroupDacl;
         internal static void NoIncompleteAttempt(string root) {
             string[] histories = { "state/bootstrap-v2-staging", "state/bootstrap-v2-backend-updates" };

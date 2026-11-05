@@ -87,3 +87,31 @@ if ($LASTEXITCODE -ne 0) { throw 'Backend publication refused or incomplete; do 
 Stage writes only a new immutable runtime, snapshot and journal under `state/bootstrap-v2-backend-updates`; both selectors remain unchanged. Publication uses the same publication lock and reference-writer protocol as the initial migration. Under that cooperating-publisher lock it checks the exact prior selector, writes a durable intent and atomically replaces only the v2 selector, retaining the old file at `previous-selector.json`. A strict preimage lease and a separate read/write/delete-sharing observation handle first prove the same original file. The strict lease is released before replacement, since Windows ReplaceFileW can fail with sharing error 32 when it remains open. The observation handle stays retained across replacement and proves the previous selector's bytes and physical identity reached the backup. Primary metadata reader sharing is unchanged. The new closure, fifteen identity files, v1 pointer and policy are freshly verified before the completion receipt. Old runtime leases continue protecting existing readers. This is not a kernel compare-by-hash primitive against arbitrary external writers; the existing publication lock is part of the protocol. Unexpected replacement/readback retains uncertainty without rollback or retry.
 
 Incomplete attempts in either initial-migration or backend-update history block both protocols. No identity-file write, timestamp restoration, Codex route change, native approval or process launch is performed. A later connection check requires separate authorization for that reviewed candidate.
+
+## Review a V2 write-capability promotion
+
+`prepare-write-promotion` requires the selected V1 snapshot to allow writes and the selected V2 snapshot to be read-only, with both selecting the same TIA version. It reuses the validated V2 runtime and produces an immutable candidate snapshot that changes only `allowWrites` to `true`. The plan pins the exact V1 pointer, policy, old V2 selector, source snapshots and fifteen fixed launcher assets. Prepare writes the plan to a new external path.
+
+```powershell
+& $publisher prepare-write-promotion --root $installedRoot --plan $plan
+```
+
+After independent review, bind the exact plan and selector hashes in a separate operator receipt. The write-promotion review has its own format and status:
+
+```json
+{
+  "format": "siemens-bootstrap-v2-write-promotion-review-v1",
+  "status": "v2-write-capability-selector-only-approved",
+  "planSha256": "<exact plan SHA-256>",
+  "previousSelectorSha256": "<previous selector SHA-256 from the plan>",
+  "selectorSha256": "<candidate selector SHA-256 from the plan>"
+}
+```
+
+```powershell
+& $publisher publish-write-promotion --plan $plan --plan-sha256 $planSha256 --review $review --review-sha256 $reviewSha256
+```
+
+Publication uses the shared publication lock and reference-writer lease, holds the policy and V1 pointer preimages, and replaces only the V2 selector after verifying the new snapshot. It retains the original selector at `previous-selector.json` under `state/bootstrap-v2-backend-updates/<plan-id>`. An incomplete promotion blocks other publication attempts through that shared history. Existing backend updates continue to inherit the current write flag.
+
+The launcher flag permits the backend to apply its existing execution and write safeguards. The policy file, approved executable, contract, V1 selector and Codex configuration retain their separate roles. Native approval, disposable TIA acceptance and any future Codex route change each require their own review.
