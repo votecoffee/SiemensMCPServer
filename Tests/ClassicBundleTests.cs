@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using SiemensMCPServer;
 using SiemensMCPServer.Mcp;
 using Xunit;
 
@@ -31,6 +32,50 @@ public sealed class ClassicBundleTests
         Assert.Contains(entries, e => e.ImportPath == "p:ScreenOverview" && e.Path == e.ImportPath);
         Assert.Equal(before, TransferFiles.Hash(TransferFiles.Inventory(fixture.Source)));
         Assert.All(entries, e => Assert.Single(Directory.GetFiles(TransferBundle.SafePath(fixture.Destination, e.SourceDirectory), "*.xml")));
+        Assert.True(TransferManifest.Verify(fixture.Destination, TransferFiles.Inventory(fixture.Destination)));
+    }
+    [Fact] public void XmlValidScreensWithoutRootMarkerAreNotACompleteImportPackage()
+    {
+        using var fixture = new Fixture(); fixture.Resource("Screens/052/Example.xml", "Hmi.Screen.Screen", "Example");
+        byte[] original = File.ReadAllBytes(Path.Combine(fixture.Source, "Screens/052/Example.xml"));
+        Assert.True(NativeXmlValidation.Analyze(original, "V15.1", screenConstraints: true).CanPublish);
+        Assert.Contains("ExportSummary.txt", Assert.Throws<ArgumentException>(() => fixture.Prepare(new[] { "Screens" })).Message);
+        Assert.False(Directory.Exists(fixture.Destination)); Assert.Equal(original, File.ReadAllBytes(Path.Combine(fixture.Source, "Screens/052/Example.xml")));
+    }
+    [Fact] public void AuthoredSummaryAndVerifiedManifestPrepareAnIndexedBundleWithoutClaimingNativeExport()
+    {
+        using var fixture = new Fixture(); fixture.Resource("Screens/052/Example.xml", "Hmi.Screen.Screen", "Example");
+        fixture.SummaryText("Prepared classic import package\nProvenance: authored; no native export/import performed\nOK     Screens\n");
+        TransferManifest.Write(fixture.Source); string before = TransferFiles.Hash(TransferFiles.Inventory(fixture.Source));
+        fixture.Prepare(new[] { "Screens" });
+        using var report = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(fixture.Destination, "conversion.json")));
+        Assert.True(report.RootElement.GetProperty("sourceManifestVerified").GetBoolean());
+        Assert.False(report.RootElement.GetProperty("guiCompleteImportCandidate").GetBoolean());
+        Assert.Equal("hmi_preview_import_bundle", report.RootElement.GetProperty("receivingOperation").GetString());
+        Assert.Contains("not evidence", report.RootElement.GetProperty("summaryScope").GetString());
+        Assert.Equal(before, TransferFiles.Hash(TransferFiles.Inventory(fixture.Source)));
+        Assert.True(TransferManifest.Verify(fixture.Destination, TransferFiles.Inventory(fixture.Destination)));
+        File.AppendAllText(Path.Combine(fixture.Destination, "conversion.json"), " ");
+        Assert.Throws<InvalidDataException>(() => TransferBundle.Read(fixture.Destination));
+    }
+    [Fact] public void StaleSourceManifestBlocksPreparationBeforePublishing()
+    {
+        using var fixture = new Fixture(); fixture.Resource("Screens/Example.xml", "Hmi.Screen.Screen", "Example"); fixture.Summary("Screens"); TransferManifest.Write(fixture.Source);
+        fixture.SummaryText("OK     Screens\nUpdated authored package summary\n");
+        Assert.Throws<InvalidDataException>(() => fixture.Prepare(new[] { "Screens" })); Assert.False(Directory.Exists(fixture.Destination));
+    }
+    [Fact] public void UnknownManifestCannotBeMistakenForVerifiedPackageEvidence()
+    {
+        using var fixture = new Fixture(); fixture.Resource("Screens/Example.xml", "Hmi.Screen.Screen", "Example"); fixture.Summary("Screens");
+        fixture.Bytes("manifest.json", System.Text.Encoding.UTF8.GetBytes("{}"));
+        Assert.Throws<NotSupportedException>(() => fixture.Prepare(new[] { "Screens" })); Assert.False(Directory.Exists(fixture.Destination));
+    }
+    [Theory][InlineData(false)][InlineData(true)]
+    public void SelectedMissingOrEmptyCategoryCannotBeHiddenByAnotherValidCategory(bool createEmptyCategory)
+    {
+        using var fixture = new Fixture(); fixture.Resource("Screens/Example.xml", "Hmi.Screen.Screen", "Example"); fixture.Summary("Screens", "TagTables");
+        if (createEmptyCategory) Directory.CreateDirectory(Path.Combine(fixture.Source, "TagTables"));
+        Assert.Throws<ArgumentException>(() => fixture.Prepare(new[] { "Screens", "TagTables" })); Assert.False(Directory.Exists(fixture.Destination));
     }
     [Fact] public void NestedFoldersUseNativeNamesAndSnapshotsWithoutRelocatingSidecars()
     {
@@ -56,7 +101,7 @@ public sealed class ClassicBundleTests
         }
     }
     [Theory]
-    [InlineData("FAILED Screens - device failed")][InlineData("OK     Screens\nFAILED Screens - ambiguous")][InlineData("OK     TextLists")]
+    [InlineData("FAILED Screens - device failed")][InlineData("OK     Screens\nFAILED Screens - ambiguous")][InlineData("OK     Screens\nSKIP Screens - ambiguous")][InlineData("OK\nScreens")][InlineData("OK     TextLists")]
     public void RejectsFailedMissingOrAmbiguousSelectedCategory(string summary)
     {
         using var fixture = new Fixture(); fixture.Resource("Screens/A.xml", "Hmi.Screen.Screen", "A"); fixture.SummaryText(summary);

@@ -48,11 +48,14 @@ namespace SiemensMCPServer.Mcp
             var inventory = TransferFiles.Inventory(sourceDirectory);
             string summaryFile = Path.Combine(sourceDirectory, "ExportSummary.txt");
             if (!File.Exists(summaryFile)) throw new ArgumentException("Select the exact export root containing ExportSummary.txt.");
+            var marker = inventory.Single(f => f.Path.Equals("ExportSummary.txt", StringComparison.OrdinalIgnoreCase));
+            if (File.Exists(Path.Combine(sourceDirectory, "manifest.json"))) throw new NotSupportedException("Unrecognized manifest.json: use the documented transfer-manifest.json format for package verification.");
+            bool sourceManifestVerified = TransferManifest.Verify(sourceDirectory, inventory);
             string summary = File.ReadAllText(summaryFile);
-            var statuses = Regex.Matches(summary, @"(?m)^(OK|FAILED)\s+([A-Za-z]+)(?:\s|$)").Cast<Match>().GroupBy(m => m.Groups[2].Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+            var statuses = Regex.Matches(summary, @"(?m)^(OK|FAILED|SKIP)[ \t]+([A-Za-z]+)(?:[ \t\r]|$)").Cast<Match>().GroupBy(m => m.Groups[2].Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
             foreach (string category in categories)
                 if (!statuses.TryGetValue(category, out var status) || status.Length != 1 || status[0].Groups[1].Value != "OK")
-                    throw new ArgumentException("Selected category has no unambiguous successful export record: " + category);
+                    throw new ArgumentException("Selected category needs one unambiguous OK package record; this is not native export/import acceptance: " + category);
             var overrides = FolderOverrides(folderNames);
             var usedOverrides = new HashSet<string>(StringComparer.Ordinal);
             var entries = new List<TransferResource>();
@@ -63,6 +66,7 @@ namespace SiemensMCPServer.Mcp
                 string prefix = category.Name + "/";
                 var xmlFiles = inventory.Where(f => f.Path.StartsWith(prefix, StringComparison.Ordinal) && f.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (!Directory.Exists(Path.Combine(sourceDirectory, category.Name))) throw new ArgumentException("Selected category directory is missing: " + category.Name);
+                if (xmlFiles.Length == 0) throw new ArgumentException("Selected category contains no native resources: " + category.Name);
                 foreach (var xmlFile in xmlFiles)
                 {
                     string relative = xmlFile.Path.Substring(prefix.Length);
@@ -131,9 +135,13 @@ namespace SiemensMCPServer.Mcp
             File.WriteAllText(Path.Combine(destination, "export-index.json"), JsonSerializer.Serialize(new { format = "tia-engineering-export-v1", family = "classic", entries, failures = Array.Empty<object>() }, JsonDefaults.Options), new UTF8Encoding(false));
             var report = new { sourceFormat = "classic-winforms-export", sourceDirectory, categories, folderNames, artifactDirectory = destination,
                 resources = entries.Count, folders = snapshots.Count, sourceInventory = inventory,
+                receivingOperation = "hmi_preview_import_bundle", guiCompleteImportCandidate = false, manifest = TransferManifest.FileName, sourceManifestVerified,
+                sourceMarkerSha256 = marker.Sha256, nativeExportPerformed = false, nativeImportPerformed = false,
+                summaryScope = "Caller-supplied category/package status. A prepared/authored summary is not evidence of successful native export or import.",
                 scope = "Selected exported resources only. The legacy exporter can log per-object failures without marking its category failed; completeness is not established. Unmapped folder names use exported directory names, which may have been sanitized. Open links may require other resources.",
                 projectChanged = false, nextStep = "Read the target root, then hmi_preview_import_bundle with this artifactDirectory; review the plan before apply." };
             File.WriteAllText(Path.Combine(destination, "conversion.json"), JsonSerializer.Serialize(report, JsonDefaults.Options), new UTF8Encoding(false));
+            TransferManifest.Write(destination);
             TransferBundle.Read(destination);
             if (TransferFiles.Hash(inventory) != TransferFiles.Hash(TransferFiles.Inventory(sourceDirectory))) throw new InvalidOperationException("Source changed while preparing the bundle.");
             return report;

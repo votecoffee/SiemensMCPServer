@@ -62,6 +62,8 @@ Select the root folder created by **Export Complete HMI**. The importer restores
 
 Folder hierarchy is recreated where the Openness API exposes folders.
 
+Authored import folders also need the root `ExportSummary.txt` marker; a README, manifest or XML validation report does not replace it. Follow the [classic package workflow](../plugin/CLASSIC-PACKAGE-WORKFLOW.md) for selected categories, explicitly authored status records and verified file manifests. The GUI category folder and the converter's indexed MCP bundle are different receiving formats. The GUI imports recognized category directories present in the selected root, so a prepared Screens-only delivery should contain only that intended category. Package recognition, XML metadata checks and native import acceptance are separate results.
+
 ### Overwrite behavior
 
 The **Overwrite existing objects** checkbox controls the general import mode:
