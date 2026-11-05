@@ -104,6 +104,35 @@ public sealed class BootstrapV2Tests
         Assert.Equal("UNKNOWN", result.ObservedTerminal); Assert.False(result.NativeUncertaintyCleared);
     }
     [Fact]
+    public void AvailableSlotSkipsReferenceScanButStillChecksForIncompleteRetention() {
+        string root = Path.Combine(Environment.GetEnvironmentVariable("SIEMENS_MCP_DIAGNOSTIC_ROOT") ?? Path.GetTempPath(), "Bootstrap97-" + Guid.NewGuid().ToString("N"));
+        string active = Path.Combine(root, "state", "active");
+        Directory.CreateDirectory(active);
+        for (int n = 1; n <= 97; n++) {
+            var claim = new IndexClaim { SchemaVersion = 1, Generation = n.ToString("x32"), Owner = new IndexOwner { Pid = int.MaxValue - n, CreationFileTime = (134000000000000000L + n).ToString(), Image = Path.Combine(root, "SiemensMCPServer.NativeLauncher.exe") }, SnapshotSha256 = new string('a', 64), Version = "sanitized-bootstrap-fixture", State = "active", NativeOutcome = "UNKNOWN; fixture" };
+            NativeIndexMaintenance.WriteNew(Path.Combine(active, claim.Generation + ".json"), claim);
+        }
+        // The reference scanner would reject this invalid UTF-8. No peer claim
+        // needs to move for the launcher to acquire an available slot.
+        File.WriteAllBytes(Path.Combine(root, "unreadable-reference.txt"), new byte[] { 0xff });
+        var fence = new NativeReferenceFence(root);
+        string prefix = "Local\\SiemensBootstrap97Fixture-" + Guid.NewGuid().ToString("N") + "-";
+        string[] names = Enumerable.Range(0, 16).Select(n => prefix + n).ToArray();
+        var recovered = ExistingRecoveryV2.RunCore(fence, 32, CancellationToken.None, names, _ => false);
+        Assert.Equal(RecoveryDispositionV2.ReadyWithoutWrites, recovered.Disposition);
+        Assert.Equal(97, recovered.ObservedActive);
+        Assert.False(recovered.WritesStarted);
+        Assert.False(Directory.Exists(Path.Combine(root, "state", "retained-inactive")));
+
+        string incomplete = Path.Combine(root, "state", "retained-inactive", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(incomplete);
+        File.WriteAllText(Path.Combine(incomplete, "plan.json"), "{}");
+        var blocked = ExistingRecoveryV2.RunCore(fence, 32, CancellationToken.None, names, _ => false);
+        Assert.Equal(RecoveryDispositionV2.CapacityRefused, blocked.Disposition);
+        Assert.False(blocked.WritesStarted);
+        Assert.Equal(97, Directory.GetFiles(active, "*.json").Length);
+    }
+    [Fact]
     public void ActualRecoveryAt128PrecedesFreshClaimAndRetainsAllOriginalUnknownEvidence() {
         string root = Path.Combine(Environment.GetEnvironmentVariable("SIEMENS_MCP_DIAGNOSTIC_ROOT") ?? Path.GetTempPath(), "Bootstrap128-" + Guid.NewGuid().ToString("N"));
         string active = Path.Combine(root, "state", "active"); Directory.CreateDirectory(active);

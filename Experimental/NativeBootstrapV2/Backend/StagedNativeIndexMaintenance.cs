@@ -9,6 +9,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using SiemensMCPServer.Experimental.NativeBootstrapV2;
 
 namespace SiemensMCPServer.Mcp
 {
@@ -238,6 +239,14 @@ namespace SiemensMCPServer.Mcp
             }
             plan.ProtectedLegacyIds = legacy.OrderBy(id => id, StringComparer.Ordinal).ToArray();
             trace?.Phase("resources"); ResourceWriters(root, blockers, coveredOwners, Check, directories);
+            if (mode == NativeIndexScanMode.BootstrapV2 && plan.ActiveIds.Length < BootstrapContextV2.ActiveClaimLimit) {
+                // The launcher checks for its one slot again under the ledger mutex.
+                // Only a full ledger needs the reference proof for moving peer claims.
+                trace?.Phase("headroom");
+                plan.Blockers = blockers.ToArray();
+                Check();
+                return plan;
+            }
             var hits = entries.ToDictionary(e => e.Claim.Generation, e => new List<string>());
             var matcher = new NativeReferenceMatcher(entries.Select(e => e.Claim).ToArray());
             var inventory = new List<object>();
