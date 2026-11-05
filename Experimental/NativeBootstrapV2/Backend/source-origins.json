@@ -12,7 +12,7 @@
       "source": "Mcp/NativeReferenceFence.cs",
       "sourceSha256": "ac4243cb98066b05f562a42e5cc33c4c19f76da27cc2db365eaded4196da6f59",
       "copy": "StagedNativeReferenceFence.cs",
-      "copySha256": "3f52c6020fa32ccdf34d48c3ee089abfa3094e10bf2ddbd4db050da74cef28df"
+      "copySha256": "960d739176d50ee678c514aa86b048df608cc8d4b140a87c9f24db4b48263eef"
     },
     {
       "source": "Mcp/NativeLifecycleDiagnostics.cs",

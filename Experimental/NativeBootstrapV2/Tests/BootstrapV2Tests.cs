@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using SiemensMCPServer.Experimental.NativeBootstrapV2;
 using SiemensMCPServer.Mcp;
 using SiemensMCPServer.NativeLauncher;
@@ -11,6 +12,64 @@ using Xunit;
 
 public sealed class BootstrapV2Tests
 {
+    private sealed class ClaimBridge : LauncherBridgeV2
+    {
+        internal readonly List<string> Events = new();
+        internal Func<ClaimTokenV2?> Acquire = () => null;
+        public override SelectedBootstrapV2 GetSelection() => throw new NotSupportedException();
+        public override ClaimTokenV2? AcquireOwnClaim() { Events.Add("acquire"); return Acquire(); }
+        public override void RecordManagedReturn(ClaimTokenV2 token, int code) => Events.Add("return:" + token.Generation);
+        public override void RetireOwnClaim(ClaimTokenV2 token) => Events.Add("retire:" + token.Generation);
+        public override void RetainOwnClaimUnknown(ClaimTokenV2 token) => Events.Add("retain:" + token.Generation);
+    }
+
+    [Fact]
+    public void DiscoveryCanSettleWithoutCreatingALauncherClaim()
+    {
+        var bridge = new ClaimBridge();
+        var ticket = new DeferredBootstrapClaim(Context(Path.GetTempPath()).Root, bridge);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => ticket.RequireBeforeWork(cancelled.Token));
+        ticket.RecordManagedReturn(0);
+        ticket.FinalizeOwnClaimAfterConfirmedDrain();
+        Assert.False(ticket.HasDurableClaim);
+        Assert.Empty(bridge.Events);
+        Assert.Throws<InvalidOperationException>(() => ticket.RequireBeforeWork(CancellationToken.None));
+    }
+
+    [Fact]
+    public void ConcurrentExecutionNeedsOneExactDurableClaimBeforeDispatch()
+    {
+        var root = Context(Path.GetTempPath()).Root;
+        var token = new ClaimTokenV2(root, new string('c', 32), new string('d', 64));
+        var bridge = new ClaimBridge { Acquire = () => token };
+        var ticket = new DeferredBootstrapClaim(root, bridge);
+        Parallel.For(0, 8, _ => {
+            ticket.RequireBeforeWork(CancellationToken.None);
+            Assert.True(ticket.HasDurableClaim);
+        });
+        Assert.Equal(new[] { "acquire" }, bridge.Events);
+        ticket.RecordManagedReturn(0);
+        ticket.FinalizeOwnClaimAfterConfirmedDrain();
+        Assert.Equal(new[] { "acquire", "return:" + token.Generation, "retire:" + token.Generation }, bridge.Events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExecutionRefusesMissingOrUncertainClaimWithoutReplay(bool uncertain)
+    {
+        var bridge = new ClaimBridge { Acquire = () => uncertain ? throw new IOException("fixture claim outcome unknown") : null };
+        var ticket = new DeferredBootstrapClaim(Context(Path.GetTempPath()).Root, bridge);
+        Assert.NotNull(Record.Exception(() => ticket.RequireBeforeWork(CancellationToken.None)));
+        Assert.Throws<InvalidOperationException>(() => ticket.RequireBeforeWork(CancellationToken.None));
+        Assert.False(ticket.HasDurableClaim);
+        if (uncertain) Assert.Throws<InvalidOperationException>(() => ticket.RecordManagedReturn(0));
+        ticket.RetainUnknown();
+        Assert.Equal(new[] { "acquire" }, bridge.Events);
+    }
+
     private sealed class Observer : IDisposable
     {
         internal int Disposals; internal bool Fail;

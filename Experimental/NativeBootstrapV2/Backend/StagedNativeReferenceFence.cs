@@ -13,6 +13,7 @@ namespace SiemensMCPServer.Mcp
         internal readonly string Root;
         internal static NativeReferenceFence? Current { get; private set; }
         private IndexOwner? owner;
+        private Action? beforeExecution;
         private int reserve;
         private bool registered;
         private readonly object registration = new object();
@@ -20,11 +21,11 @@ namespace SiemensMCPServer.Mcp
         internal NativeReferenceFence(string root) { Root = Path.GetFullPath(root).TrimEnd('\\', '/'); NativeIndexWindows.Ordinary(Root); }
         private string LockPath => Path.Combine(Root, "state", "index-reference.lock");
         private string EpochPath => Path.Combine(Root, "state", "index-reference.epoch");
-        internal static void Configure(int reserve) {
+        internal static void Configure(int reserve, Action? beforeExecution = null) {
             var own = IndexOwner.Current();
             if ((!string.Equals(Path.GetFileName(own.Image), "SiemensMCPServer.NativeLauncher.exe", StringComparison.OrdinalIgnoreCase) && !string.Equals(Path.GetFileName(own.Image), SiemensMCPServer.Experimental.NativeBootstrapV2.BootstrapWireV2.LauncherName, StringComparison.OrdinalIgnoreCase))) return;
             var fence = new NativeReferenceFence(Path.GetDirectoryName(own.Image)!);
-            fence.owner = own; fence.reserve = reserve; Current = fence;
+            fence.owner = own; fence.reserve = reserve; fence.beforeExecution = beforeExecution; Current = fence;
             try { fence.Register(); }
             catch (IOException) { /* metadata stays available; execution must register before dispatch */ }
             catch (UnauthorizedAccessException) { /* retain evidence and refuse execution */ }
@@ -48,7 +49,10 @@ namespace SiemensMCPServer.Mcp
             }
         }
         internal IDisposable Writer() {
-            Register(); return WriterCore();
+            Register();
+            var lease = WriterCore();
+            try { beforeExecution?.Invoke(); return lease; }
+            catch { lease.Dispose(); throw; }
         }
         private IDisposable WriterCore() {
             using (EnterMutex()) {

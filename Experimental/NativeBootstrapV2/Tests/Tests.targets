@@ -19,6 +19,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)../../../NativeLauncher/Generation.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/ExistingRecoveryV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../Backend/BootstrapObserverHandoffV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Backend/DeferredBootstrapClaim.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2Tests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapV2ResourceTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SelectorCoexistenceV2Tests.cs" />

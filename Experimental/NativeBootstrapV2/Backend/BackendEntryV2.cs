@@ -12,19 +12,21 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
         public override BootstrapResultV2 Run(LauncherBridgeV2 bridge) {
             if (Interlocked.Exchange(ref entered, 1) != 0) throw new InvalidOperationException("Selected bootstrap entry is consumed.");
             var selected = bridge.GetSelection(); selected.Validate();
-            var result = new BootstrapCoordinatorV2().Run(selected.Context, new AdmittedBackendV2(selected, bridge));
+            var host = new AdmittedBackendV2(selected, bridge);
+            var result = new BootstrapCoordinatorV2().Run(selected.Context, host);
             if (!NativeLifecycleDiagnostics.FlushBootstrap()) Console.Error.WriteLine("Bootstrap v2 diagnostic flush is unconfirmed; retain original evidence.");
-            Console.Error.WriteLine("Bootstrap v2 managed completion: disposition=" + result.Disposition + "; hostDispatchEntered=" + result.HostDispatchEntered + "; ownClaimFinalized=" + result.OwnClaimFinalized + "; observedTerminal=UNKNOWN");
+            Console.Error.WriteLine("Bootstrap v2 managed completion: disposition=" + result.Disposition + "; hostDispatchEntered=" + result.HostDispatchEntered + "; ownClaimFinalized=" + (host.HasDurableClaim && result.OwnClaimFinalized) + "; discoveryTicketSettled=" + result.OwnClaimFinalized + "; observedTerminal=UNKNOWN");
             return result;
         }
     }
     internal sealed class AdmittedBackendV2 : IBootstrapHostV2
     {
         private readonly SelectedBootstrapV2 selected;
-        private readonly LauncherBridgeV2 bridge;
+        private readonly DeferredBootstrapClaim claim;
         private bool lifetimeStarted;
         internal static bool HostDisposed;
-        internal AdmittedBackendV2(SelectedBootstrapV2 selected, LauncherBridgeV2 bridge) { this.selected = selected; this.bridge = bridge; }
+        internal bool HasDurableClaim => claim.HasDurableClaim;
+        internal AdmittedBackendV2(SelectedBootstrapV2 selected, LauncherBridgeV2 bridge) { this.selected = selected; claim = new DeferredBootstrapClaim(selected.Context.Root, bridge); }
         public IBootstrapLifetimeV2 BeginDiscoveryLifetime(BootstrapContextV2 context) {
             if (lifetimeStarted) throw new InvalidOperationException("Discovery lifetime already consumed."); lifetimeStarted = true;
             var current = IndexOwner.Current();
@@ -37,7 +39,7 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
             try {
                 NativeLifecycleDiagnostics.Start();
                 NativeLifecycleDiagnostics.Record("metadata-lifetime-installed", NativeHostLifetime.Identity);
-                NativeReferenceFence.Configure(context.MetadataConnections);
+                NativeReferenceFence.Configure(context.MetadataConnections, () => claim.RequireBeforeWork(NativeHostLifetime.Stopping));
                 NativeWorkAdmission.Configure(initial.MaxMcpFrontends, initial.MaxProcessTreeSize, initial.MaxOwnedJobMemoryMiB, context.MetadataMemoryMiB);
                 ResourceOwnership.Initialize(initial.MaxOwnedResources);
                 return new Lifetime(context, input);
@@ -47,9 +49,8 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
             var result = ExistingRecoveryV2.Run(context, lifetime); NativeLifecycleDiagnostics.Record("bootstrap-recovery-returned"); return result;
         }
         public IOwnClaimTicketV2? TryAcquireOwnClaim(BootstrapContextV2 context, IBootstrapLifetimeV2 lifetime) {
-            lifetime.Stopping.ThrowIfCancellationRequested(); NativeLifecycleDiagnostics.Record("bootstrap-claim-requested"); var token = bridge.AcquireOwnClaim();
-            NativeLifecycleDiagnostics.Record(token == null ? "bootstrap-claim-refused" : "bootstrap-claim-acquired");
-            return token == null ? null : new RemoteTicket(bridge, token);
+            lifetime.Stopping.ThrowIfCancellationRequested();
+            return claim;
         }
         public int RunMcp(BootstrapContextV2 context, IBootstrapLifetimeV2 lifetime, IOwnClaimTicketV2 claim) {
             HostDisposed = false;
@@ -83,18 +84,6 @@ namespace SiemensMCPServer.Experimental.NativeBootstrapV2
             public CancellationToken Stopping => NativeHostLifetime.Stopping;
             internal int RunSdkOnce(Func<int> dispatch) => handoff.RunSdkOnce(dispatch);
             public void Dispose() => handoff.Dispose(); // Job and discovery charge stay until OS teardown.
-        }
-        private sealed class RemoteTicket : IOwnClaimTicketV2
-        {
-            private readonly LauncherBridgeV2 bridge;
-            private readonly ClaimTokenV2 token;
-            internal RemoteTicket(LauncherBridgeV2 bridge, ClaimTokenV2 token) { token.Validate(); this.bridge = bridge; this.token = token; }
-            public OriginalActorV2 Root => token.Root;
-            public string Generation => token.Generation;
-            public void RecordManagedReturn(int code) => bridge.RecordManagedReturn(token, code);
-            public void FinalizeOwnClaimAfterConfirmedDrain() => bridge.RetireOwnClaim(token);
-            public void RetainUnknown() => bridge.RetainOwnClaimUnknown(token);
-            public void Dispose() { }
         }
     }
 }

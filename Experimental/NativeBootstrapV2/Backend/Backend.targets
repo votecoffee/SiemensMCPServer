@@ -18,6 +18,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapInputV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BootstrapObserverHandoffV2.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BackendEntryV2.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)DeferredBootstrapClaim.cs" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)../SiemensMCPServer.NativeBootstrapV2.csproj" Condition="'$(BootstrapV2ContractPath)' == ''" />
     <Reference Include="SiemensMCPServer.NativeBootstrapV2, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null" Condition="'$(BootstrapV2ContractPath)' != ''">
       <HintPath>$(BootstrapV2ContractPath)</HintPath><Private>true</Private><SpecificVersion>true</SpecificVersion>
