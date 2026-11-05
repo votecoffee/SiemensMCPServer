@@ -24,7 +24,7 @@
       "source": "Mcp/ResourceOwnership.cs",
       "sourceSha256": "0db889582b7fd16dee48a4f2ef4c8e3ef52232452a9fd1d4f2724bab43305574",
       "copy": "StagedResourceOwnership.cs",
-      "copySha256": "108aa385f6d0bdc07d09729b3eef41677f405a62975231a353d266882de5bd1d"
+      "copySha256": "47bd94039b00fed1626b9826265d5c146e6067cbbfa7a2bbc14ca54a68f44682"
     },
     {
       "source": "Mcp/NativeIndexScanBudget.cs",

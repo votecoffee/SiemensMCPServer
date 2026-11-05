@@ -260,6 +260,9 @@ namespace SiemensMCPServer.Mcp
             if (record.AppId != "siemens-mcp-server" || record.OwnerId != generation || !record.Owner.Same(owner) || !driver.Capture(owner.Pid).Same(owner)) throw new InvalidOperationException("Resource requires its exact live supervisor generation.");
         }
         private static double Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+        // HmiSession records this standing protection for a user-owned TIA process.
+        private const string TiaReportOnlyAttachmentBarrier = "User-owned TIA may contain unsaved or uncertain engineering work. This is a report-only attachment; never terminate it.";
+
         // Staged ABI-v2 gate. Reuse this instance's existing locked typed
         // reader/validation and exact supervisor generation. Never change peers.
         internal bool ConfirmOwnBootstrapDrain()
@@ -268,8 +271,13 @@ namespace SiemensMCPServer.Mcp
                 if (!driver.Capture(owner.Pid).Same(owner)) return false;
                 foreach (var record in Records().Where(r => r.AppId == "siemens-mcp-server" && r.OwnerId == generation)) {
                     Mine(record);
+                    if (record.Ownership == "attached" && record.State == "released") {
+                        // The private drain does not consume the retained report-only record.
+                        if (record.RecoveryBarrier == null) continue;
+                        if (record.RecoveryBarrier == TiaReportOnlyAttachmentBarrier && record.Kind == "native-app" &&
+                            record.Process != null && record.Members.Length == 0 && record.Receipt == null) continue;
+                    }
                     if (record.RecoveryBarrier != null) return false;
-                    if (record.Ownership == "attached" && record.State == "released") continue;
                     if (record.Ownership != "private" || record.State != "terminated" || record.Receipt?.Outcome != "terminated") return false;
                     if (record.Members.Concat(record.Process == null ? Array.Empty<ResourceIdentity>() : new[] { record.Process }).Any(member => !new[] { "absent", "different" }.Contains(driver.State(member)))) return false;
                 }
