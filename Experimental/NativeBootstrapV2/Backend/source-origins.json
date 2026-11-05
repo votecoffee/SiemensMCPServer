@@ -6,13 +6,13 @@
       "source": "Mcp/Program.cs",
       "sourceSha256": "4227661681eb9c69ed5d28d3fd76471c628448dd365fb18ed6488b8282665530",
       "copy": "StagedProgram.cs",
-      "copySha256": "acc3ca55827d3a2a1b643bac1753b299ae1d5df41a78131cc0c4666d4914f39d"
+      "copySha256": "16528773dad08ac675aa80b346c0df9f93840d2d986d4e7da811acd50f1a52fe"
     },
     {
       "source": "Mcp/NativeReferenceFence.cs",
       "sourceSha256": "ac4243cb98066b05f562a42e5cc33c4c19f76da27cc2db365eaded4196da6f59",
       "copy": "StagedNativeReferenceFence.cs",
-      "copySha256": "960d739176d50ee678c514aa86b048df608cc8d4b140a87c9f24db4b48263eef"
+      "copySha256": "bcc497bbb10c143054fc56b1a76508a3ee4c8f7526fc26399ffaa9db3d68ec66"
     },
     {
       "source": "Mcp/NativeLifecycleDiagnostics.cs",

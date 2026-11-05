@@ -16,6 +16,7 @@ namespace SiemensMCPServer.Mcp
         private Action? beforeExecution;
         private int reserve;
         private bool registered;
+        private bool deferRegistration;
         private readonly object registration = new object();
         internal int Reserve => reserve;
         internal NativeReferenceFence(string root) { Root = Path.GetFullPath(root).TrimEnd('\\', '/'); NativeIndexWindows.Ordinary(Root); }
@@ -23,14 +24,19 @@ namespace SiemensMCPServer.Mcp
         private string EpochPath => Path.Combine(Root, "state", "index-reference.epoch");
         internal static void Configure(int reserve, Action? beforeExecution = null) {
             var own = IndexOwner.Current();
-            if ((!string.Equals(Path.GetFileName(own.Image), "SiemensMCPServer.NativeLauncher.exe", StringComparison.OrdinalIgnoreCase) && !string.Equals(Path.GetFileName(own.Image), SiemensMCPServer.Experimental.NativeBootstrapV2.BootstrapWireV2.LauncherName, StringComparison.OrdinalIgnoreCase))) return;
+            string image = Path.GetFileName(own.Image);
+            bool v2 = string.Equals(image, SiemensMCPServer.Experimental.NativeBootstrapV2.BootstrapWireV2.LauncherName, StringComparison.OrdinalIgnoreCase);
+            if (!v2 && !string.Equals(image, "SiemensMCPServer.NativeLauncher.exe", StringComparison.OrdinalIgnoreCase)) return;
             var fence = new NativeReferenceFence(Path.GetDirectoryName(own.Image)!);
-            fence.owner = own; fence.reserve = reserve; fence.beforeExecution = beforeExecution; Current = fence;
+            fence.owner = own; fence.reserve = reserve; fence.beforeExecution = beforeExecution; fence.deferRegistration = v2; Current = fence;
+            if (v2) return;
             try { fence.Register(); }
             catch (IOException) { /* metadata stays available; execution must register before dispatch */ }
             catch (UnauthorizedAccessException) { /* retain evidence and refuse execution */ }
         }
-        internal void Register() {
+        internal void Register(bool forExecution = false) {
+            // Discovery and scheduled maintenance do not make V2 an execution writer.
+            if (deferRegistration && !forExecution) return;
             lock (registration) {
                 if (owner == null || registered) return;
                 using (WriterCore()) {
@@ -49,7 +55,7 @@ namespace SiemensMCPServer.Mcp
             }
         }
         internal IDisposable Writer() {
-            Register();
+            Register(forExecution: true);
             var lease = WriterCore();
             try { beforeExecution?.Invoke(); return lease; }
             catch { lease.Dispose(); throw; }

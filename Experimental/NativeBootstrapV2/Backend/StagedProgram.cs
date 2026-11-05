@@ -51,7 +51,7 @@ namespace SiemensMCPServer.Mcp
                 // factory. Production exposes no namespace/fixture switch.
                 string? testNamespace = sessionFactory == null ? null : "Local\\SiemensMCPServer-AdapterFixture-v2-" + System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value + "-";
                 // The selected ABI-v2 adapter already installed lifetime, Job,
-                // discovery charge, writer participant and resource registry once.
+                // discovery charge, reference fence and resource registry once.
                 if (NativeHostLifetime.Identity == null) throw new InvalidOperationException("Pre-admission lifetime missing.");
                 // Bounded pre-claim recovery has already completed in this root.
                 if (!explicitArtifactRoot && initial.McpArtifactRoot.Length != 0) root = initial.McpArtifactRoot;
