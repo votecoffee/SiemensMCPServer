@@ -6,7 +6,7 @@ The repository includes these Windows entry points.
 
 - **Desktop GUI — `SiemensMCPServer.exe`:** a WinForms application for Comfort / Advanced HMI import/export, API-supported Unified transfers and offline PLC resource import/export.
 - **MCP server — `SiemensMCPServer.Mcp.exe`:** connects clients such as Codex to Comfort/classic HMIs, capability-checked Unified operations and offline PLC tools, with reloadable feature workers.
-- **On-demand CLI — `SiemensMCPServer.Cli.exe`** reads saved WinCC Comfort/Advanced text-list XML with an input fingerprint. The CLI and its [optional MCP adapter](Middleware/README.md) are built and deployed separately.
+- **On-demand CLI — `SiemensMCPServer.Cli.exe`** reads saved WinCC Comfort/Advanced text-list XML and creates reviewed translation copies with fingerprinted readback. The CLI and its [optional MCP adapter](Middleware/README.md) are built and deployed separately.
 
 | Target | Desktop GUI import/export | MCP server import/export |
 | --- | --- | --- |

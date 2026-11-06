@@ -3,12 +3,17 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>
-    <Nullable>enable</Nullable>
+    <Nullable>annotations</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Standalone checkpoint. The native and MCP package stamps are independent. -->
+    <Version>26.1106.81250</Version>
+    <InformationalVersion>26.1106.081250</InformationalVersion>
+    <AssemblyVersion>26.1106.812.50</AssemblyVersion>
+    <FileVersion>26.1106.812.50</FileVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Cli.cs;WindowsJob.cs" />
-    <Compile Include="../Shared/ITextListDocument.cs;../Shared/TextListDocument.cs;../Shared/ReleaseStamp.cs" />
+    <Compile Include="Cli.cs;ExportWorkflow.cs;WindowsJob.cs" />
+    <Compile Include="../Shared/ITextListDocument.cs;../Shared/TextListDocument.cs;../Shared/AppRelease.cs" />
   </ItemGroup>
 </Project>

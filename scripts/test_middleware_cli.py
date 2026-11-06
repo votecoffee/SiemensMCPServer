@@ -48,13 +48,16 @@ def test(cli, directory):
             raise RuntimeError("The shared slot is in use. Schedule the contention fixture for an idle time.")
         try:
             catalog, _ = invoke(cli, "list")
-            assert catalog["operations"][0]["name"] == "inspect-export"
-            busy, stderr = invoke(cli, "inspect-export", "--input", str(directory / "missing.xml"), expected=75)
-            assert busy["error"] == "busy" and busy["exitCode"] == 75 and stderr
+            assert {item["name"] for item in catalog["operations"]} == {"inspect-export", "preview-translation", "write-translation-copy", "plan-native-copy"}
+            result, _ = invoke(cli, "inspect-export", "--input", str(export), "--offset", "1", "--limit", "1")
+            other = directory / "Independent.xml"
+            other.write_bytes(export.read_bytes())
+            independent, _ = invoke(cli, "inspect-export", "--input", str(other))
+            assert independent["input"]["path"] == str(other)
         finally:
             assert kernel.ReleaseMutex(handle)
-        result, _ = invoke(cli, "inspect-export", "--input", str(export), "--offset", "1", "--limit", "1")
-        assert result["input"]["sha256"] == hashlib.sha256(export.read_bytes()).hexdigest()
+        source_hash = hashlib.sha256(export.read_bytes()).hexdigest()
+        assert result["input"]["sha256"] == source_hash
         assert result["result"]["name"] == "Machine Status"
         assert result["result"]["rows"] == [{"entry": "1", "culture": "es-MX", "text": "Máquina lista"}]
         assert result["ownedChildren"] == 0 and not result["nativeOperationsPerformed"]
@@ -62,10 +65,26 @@ def test(cli, directory):
         bad.write_text('<!DOCTYPE Document [<!ENTITY probe "blocked">]><Document>&probe;</Document>', encoding="utf-8")
         failed, stderr = invoke(cli, "inspect-export", "--input", str(bad), expected=65)
         assert failed["error"] == "invalid_export" and stderr
-        observed = kernel.WaitForSingleObject(handle, 0)
-        assert observed == 0, "CLI failed to release admission after invalid input"
-        assert kernel.ReleaseMutex(handle)
-        return {"busy": busy, "export": result, "invalidExport": failed, "releasedAfterError": True}
+        edits = directory / "edits.json"
+        edits.write_text(json.dumps([{"entry": "1", "culture": "en-US", "expectedText": "Ready", "newText": "Ready\r\nfor review"}]), encoding="utf-8-sig")
+        args = ["--input", str(export), "--expected-sha256", source_hash, "--edits", str(edits)]
+        preview, _ = invoke(cli, "preview-translation", *args)
+        copy = directory / "Review.xml"
+        wrong = ["--expected-candidate-sha256", "0" * 64, "--output", str(copy)]
+        invoke(cli, "write-translation-copy", *args, *wrong, expected=65)
+        assert not copy.exists()
+        publish = ["--expected-candidate-sha256", preview["candidate"]["sha256"], "--output", str(copy)]
+        written, _ = invoke(cli, "write-translation-copy", *args, *publish)
+        invoke(cli, "write-translation-copy", *args, *publish, expected=65)
+        copied, _ = invoke(cli, "inspect-export", "--input", str(copy))
+        assert written["output"]["readbackVerified"] and copied["input"]["sha256"] == preview["candidate"]["sha256"]
+        assert copied["result"]["rows"] == [
+            {"entry": "1", "culture": "en-US", "text": "Ready\r\nfor review"},
+            {"entry": "1", "culture": "es-MX", "text": "Máquina lista"},
+        ]
+        assert hashlib.sha256(export.read_bytes()).hexdigest() == source_hash
+        assert not list(directory.glob(".siemens-translation-*.tmp"))
+        return {"independentReadsWhileOldMutexHeld": 2, "export": result, "invalidExport": failed, "write": written}
     finally:
         kernel.CloseHandle(handle)
 
