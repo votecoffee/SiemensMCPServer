@@ -43,11 +43,19 @@ namespace SiemensMCPServer
         ITextListDocument ITextListDocument.Edit(TextEdit[] edits) => Edit(edits);
         public string Serialize() => ToXml();
 
-        public TextListDocument(string xml)
+        public TextListDocument(string xml) : this(LoadXml(settings => XmlReader.Create(new StringReader(xml), settings))) { }
+
+        internal static TextListDocument FromExport(Stream xml) => new TextListDocument(LoadXml(settings => XmlReader.Create(xml, settings)));
+
+        private static XDocument LoadXml(Func<XmlReaderSettings, XmlReader> open)
         {
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 16 * 1024 * 1024 };
-            using (var reader = XmlReader.Create(new StringReader(xml), settings))
-                document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            using (var reader = open(settings)) return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        }
+
+        private TextListDocument(XDocument xml)
+        {
+            document = xml;
             if (document.Root == null || document.Root.Name != "Document")
                 throw new InvalidDataException("Expected a classic Openness Document.");
             var lists = document.Root.Elements("Hmi.TextGraphicList.TextList").ToArray();

@@ -1,11 +1,12 @@
 # SiemensMCPServer
 
-Local MCP server for Siemens HMI and offline PLC engineering through TIA Portal Openness.
+Windows tools for Siemens HMI and PLC engineering, including an on-demand reader for saved WinCC exports.
 
-Two Windows applications are included:
+The repository includes these Windows entry points.
 
 - **Desktop GUI — `SiemensMCPServer.exe`:** a WinForms application for Comfort / Advanced HMI import/export, API-supported Unified transfers and offline PLC resource import/export.
 - **MCP server — `SiemensMCPServer.Mcp.exe`:** connects clients such as Codex to Comfort/classic HMIs, capability-checked Unified operations and offline PLC tools, with reloadable feature workers.
+- **On-demand CLI — `SiemensMCPServer.Cli.exe`** reads saved WinCC Comfort/Advanced text-list XML with an input fingerprint. The CLI and its [optional MCP adapter](Middleware/README.md) are built and deployed separately.
 
 | Target | Desktop GUI import/export | MCP server import/export |
 | --- | --- | --- |
@@ -89,6 +90,8 @@ The direct native host includes explicit detach, four revision/hash-pinned guida
 The [CodexMCPBroker project](https://github.com/votecoffee/CodexMCPBroker) provides a **shared MCP application framework** and a **separate Windows management app**. Siemens keeps its standalone MCP server, application-owned Codex plugin and skills. There is no universal plugin. Direct Siemens profiles do not depend on the framework; the earlier framework profile retains its reviewed dependency pins. The independent manager is optional, is not installed by Siemens' root commands, and cannot infer native project state. Direct-native doctor reports management/restart unavailable. See [implementation architecture](docs/ARCHITECTURE.md) and [profile-specific guidance](plugin/CURRENT-GUIDANCE.md).
 
 ## Install
+
+For the saved-export workflow, see the [middleware build and deployment commands](Middleware/README.md). The [Siemens middleware skill](skills/siemens-middleware/SKILL.md) invokes the CLI directly from a local Windows chat.
 
 ### Dependencies
 
