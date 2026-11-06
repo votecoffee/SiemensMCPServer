@@ -132,12 +132,8 @@ namespace SiemensMCPServer.Mcp
         public Task<object> PrepareClassicBundle(string sourceDirectory, string[] categories, ClassicFolderName[] folderNames, CancellationToken token, bool repairXmlDeclaration = false, string targetVersion = "V15.1", string[]? selectedTextLists = null)
             => local.Enqueue(() => Work(() => {
                 string destination = Path.Combine(artifactRoot, "classic-export-bundles", Guid.NewGuid().ToString("N"));
-                if (categories != null && categories.Length == 1 && categories[0] == "TextLists") {
-                    if (folderNames == null || folderNames.Length != 0) throw new ArgumentException("TextLists have no native folder-name overrides.");
-                    return TextListBundlePreparation.Prepare(sourceDirectory, destination, repairXmlDeclaration, targetVersion, selectedTextLists);
-                }
-                if (repairXmlDeclaration || selectedTextLists != null) throw new ArgumentException("Declaration repair and selectedTextLists require categories=['TextLists'].");
-                return ClassicExportBundle.Prepare(sourceDirectory, destination, categories, folderNames);
+                return ClassicExportBundle.PrepareSelected(sourceDirectory, destination, categories, folderNames,
+                    repairXmlDeclaration, targetVersion, selectedTextLists);
             }), token, nameof(PrepareClassicBundle));
 
         public Task<object> SelectVersion(string version, CancellationToken token) => Enqueue(() => {

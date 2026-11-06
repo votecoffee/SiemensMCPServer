@@ -19,6 +19,17 @@ namespace SiemensMCPServer.Mcp
     // Source bytes are never rewritten; native import still requires a separate preview/apply.
     internal static class ClassicExportBundle
     {
+        internal static object PrepareSelected(string sourceDirectory, string destination, string[] categories,
+            ClassicFolderName[] folderNames, bool repairXmlDeclaration, string targetVersion, string[]? selectedTextLists)
+        {
+            if (categories != null && categories.Length == 1 && categories[0] == "TextLists") {
+                if (folderNames == null || folderNames.Length != 0) throw new ArgumentException("TextLists have no native folder-name overrides.");
+                return TextListBundlePreparation.Prepare(sourceDirectory, destination, repairXmlDeclaration, targetVersion, selectedTextLists);
+            }
+            if (repairXmlDeclaration || selectedTextLists != null) throw new ArgumentException("Declaration repair and selectedTextLists require categories=['TextLists'].");
+            return Prepare(sourceDirectory, destination, categories, folderNames);
+        }
+
         private sealed class Category
         {
             public string Name = "", Navigator = "", Composition = "", Resource = "", FolderType = "";

@@ -6,7 +6,7 @@ The repository includes these Windows entry points.
 
 - **Desktop GUI — `SiemensMCPServer.exe`:** a WinForms application for Comfort / Advanced HMI import/export, API-supported Unified transfers and offline PLC resource import/export.
 - **MCP server — `SiemensMCPServer.Mcp.exe`:** connects clients such as Codex to Comfort/classic HMIs, capability-checked Unified operations and offline PLC tools, with reloadable feature workers.
-- **On-demand CLI — `SiemensMCPServer.Cli.exe`** reads saved WinCC Comfort/Advanced text-list XML and creates reviewed translation copies with fingerprinted readback. The CLI and its [optional MCP adapter](Middleware/README.md) are built and deployed separately.
+- **On-demand CLI — `SiemensMCPServer.Cli.exe`** processes saved WinCC exports and runs bounded HMI, PLC and project jobs against an explicitly selected TIA Portal project. It can run directly from the local Codex skill. [Standalone CLI](Middleware/README.md)
 
 | Target | Desktop GUI import/export | MCP server import/export |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ The [CodexMCPBroker project](https://github.com/votecoffee/CodexMCPBroker) provi
 
 ## Install
 
-For the saved-export workflow, see the [middleware build and deployment commands](Middleware/README.md). The [Siemens middleware skill](skills/siemens-middleware/SKILL.md) invokes the CLI directly from a local Windows chat.
+For the standalone Windows app, see the [CLI build and deployment commands](Middleware/README.md). The [Siemens middleware skill](skills/siemens-middleware/SKILL.md) invokes the installed CLI directly from a local Windows chat.
 
 ### Dependencies
 

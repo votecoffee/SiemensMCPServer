@@ -30,20 +30,22 @@ internal static partial class Cli
         Console.OutputEncoding = new UTF8Encoding(false);
         if (args.Length == 0 || args is ["--help"] or ["help"]) {
             Console.WriteLine($"Siemens middleware {Version}\nlist\n" + string.Join("\n", Operations.Select(op => op.Name + " " + op.Usage)) +
-                "\nAll jobs accept --timeout-seconds 1..60. Default is 30 seconds.");
+                "\ninvoke <operation> --request <absolute JSON file>\nnative-job --request <absolute JSON file> --expected-sha256 <hash>\nnative-status --job-id <id>\nRun list for available operations and help <operation> for its request schema.");
             return 0;
         }
         if (args is ["--version"]) { Console.WriteLine(Version); return 0; }
         if (args is ["help", var name]) {
+            if (EngineeringHelp(name)) return 0;
             var operation = Operations.FirstOrDefault(op => op.Name == name);
             if (operation.Name == null) return Error(64, "usage", "Unknown operation. Run list.");
             Console.WriteLine(operation.Name + " " + operation.Usage + " [--timeout-seconds 1..60]");
             return 0;
         }
         if (args is ["list"]) {
-            Console.WriteLine(Serialize(new { schemaVersion = 1, version = Version, operations = Operations.Select(op => new { op.Name, usage = op.Name + " " + op.Usage, op.Effect }), nativeAvailable = false }));
+            Console.WriteLine(Serialize(Catalog()));
             return 0;
         }
+        if (EngineeringCommand(args[0])) return RunEngineering(args);
         Request request;
         try { request = Parse(args); }
         catch (ArgumentException e) { return Error(64, "usage", e.Message); }
