@@ -140,12 +140,16 @@ namespace SiemensMCPServer
         private void ValidateCandidate(DesktopImportPlan plan)
         {
             string candidate = System.IO.Path.Combine(plan.Directory, "candidate-files");
+            var classic = reference.Software as Siemens.Engineering.Hmi.HmiTarget;
             if (!plan.Bundle)
             {
-                TransferNative.ValidateImport(Resolve(plan.Path), candidate, plan.Overwrite);
+                object target = Resolve(plan.Path);
+                TransferNative.ValidateImport(target, candidate, plan.Overwrite);
+                ClassicScreenImportNative.ValidateSingle(target, classic, plan.Path, candidate, plan.Overwrite);
                 plan.ResourceCount = 1; return;
             }
             var resources = DesktopTransferSelection.ReadBundle(candidate, Family, plan.Path, plan.Overwrite);
+            ClassicScreenImportNative.ValidateBundle(classic, candidate, resources, plan.Overwrite);
             var snapshots = TransferBundle.Snapshots(candidate);
             foreach (var resource in resources)
             {

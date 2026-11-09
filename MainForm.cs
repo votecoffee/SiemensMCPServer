@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using Siemens.Engineering;
 using Siemens.Engineering.Hmi;
 using Siemens.Engineering.Hmi.Screen;
+using SiemensMCPServer.Mcp;
 using HmiScreen = Siemens.Engineering.Hmi.Screen.Screen;
 
 namespace SiemensMCPServer
@@ -857,6 +858,8 @@ namespace SiemensMCPServer
 
                 _classicImportStopped = false;
                 if (!PreflightClassicXml(Directory.GetFiles(root, "*.xml", SearchOption.AllDirectories))) return;
+                string screensPath = Path.Combine(root, "Screens");
+                if (Directory.Exists(screensPath) && !PreflightReceivingScreens(Directory.GetFiles(screensPath, "*.xml", SearchOption.AllDirectories), options, _activeHmi.ScreenFolder, screensPath)) return;
 
                 // Dependency-aware order for the exported classic HMI objects.
                 // Project graphics are required by graphic lists and many screen objects.
@@ -1167,9 +1170,7 @@ namespace SiemensMCPServer
             RequireClassicImport(options);
             foreach (string file in Directory.GetFiles(sourcePath, "*.xml", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
-                RequireClassicImport(options);
-                ValidateClassicXmlFile(file);
-                targetFolder.Screens.Import(new FileInfo(file), options);
+                ImportIntoFolder((object)targetFolder, new FileInfo(file), options);
                 Log("  imported screen: " + Path.GetFileName(file));
             }
 
@@ -1237,6 +1238,7 @@ namespace SiemensMCPServer
                 if (confirm != DialogResult.Yes)
                     return;
 
+                if (!PreflightReceivingScreens(screenFiles, options, _activeHmi.ScreenFolder, screensRoot)) return;
                 var summary = new List<string>();
                 summary.Add("TIA Portal " + TiaPortalAssemblyResolver.SelectedEngineeringVersion + " Screens-Only HMI import");
                 summary.Add("Imported: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
@@ -1335,9 +1337,7 @@ namespace SiemensMCPServer
                 try
                 {
                     Log("  [" + index + "/" + total + "] importing screen: " + displayPath);
-                    RequireClassicImport(options);
-                    ValidateClassicXmlFile(file);
-                    targetFolder.Screens.Import(new FileInfo(file), options);
+                    ImportIntoFolder((object)targetFolder, new FileInfo(file), options);
                     imported++;
                     summary.Add("OK     [" + index + "/" + total + "] " + displayPath);
                     Log("  [" + index + "/" + total + "] OK: " + displayPath);
@@ -1428,6 +1428,7 @@ namespace SiemensMCPServer
                 if (!PreflightClassicXml(dialog.FileNames)) return;
                 ImportOptions options = _overwriteCheck.Checked ? ImportOptions.Override : ImportOptions.None;
                 if (_safeguards.Current().ConfirmDesktopImports && MessageBox.Show(this, "Import " + dialog.FileNames.Length + " screen file(s) into " + GetActiveHmiName() + "?\r\nOverwrite: " + _overwriteCheck.Checked + "\r\nThe project will remain unsaved.", "Review screen import", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                if (!PreflightReceivingScreens(dialog.FileNames, options, targetFolder)) return;
                 int imported = 0;
                 var failures = new List<string>();
 
@@ -1472,25 +1473,41 @@ namespace SiemensMCPServer
 
         private void ImportIntoFolder(object folder, FileInfo file, ImportOptions options)
         {
-            var systemFolder = folder as ScreenSystemFolder;
-            if (systemFolder != null)
+            using (var exclusive = _portal.ExclusiveAccess("Classic screen import"))
             {
                 RequireClassicImport(options);
                 ValidateClassicXmlFile(file.FullName);
-                systemFolder.Screens.Import(file, options);
-                return;
+                string path = ClassicScreenImportNative.FolderPath(folder) + ClassicScreenImportCheck.Screens;
+                var candidate = ClassicScreenImportCheck.Read(file.FullName, path);
+                ClassicScreenImportNative.Validate(_activeHmi, new[] { candidate }, options == ImportOptions.Override);
+                if (exclusive.IsCancellationRequested) throw new OperationCanceledException("Classic screen import cancelled before dispatch.");
+                var screens = folder is ScreenSystemFolder root ? root.Screens : ((ScreenUserFolder)folder).Screens;
+                screens.Import(file, options);
             }
+        }
 
-            var userFolder = folder as ScreenUserFolder;
-            if (userFolder != null)
-            {
-                RequireClassicImport(options);
-                ValidateClassicXmlFile(file.FullName);
-                userFolder.Screens.Import(file, options);
-                return;
+        private bool PreflightReceivingScreens(IEnumerable<string> files, ImportOptions options, object folder, string sourceRoot = "")
+        {
+            try {
+                using var exclusive = _portal.ExclusiveAccess("Classic receiving screen preflight");
+                string target = ClassicScreenImportNative.FolderPath(folder);
+                var candidates = files.Select(file => {
+                    string path = target;
+                    if (sourceRoot.Length != 0) {
+                        string relative = Path.GetDirectoryName(file).Substring(sourceRoot.TrimEnd('\\', '/').Length).TrimStart('\\', '/');
+                        foreach (string part in relative.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries))
+                            path = ClassicScreenImportCheck.ChildFolder(path, part);
+                    }
+                    return ClassicScreenImportCheck.Read(file, path + ClassicScreenImportCheck.Screens);
+                }).ToArray();
+                if (candidates.Length != 0) ClassicScreenImportNative.Validate(_activeHmi, candidates, options == ImportOptions.Override);
+                if (exclusive.IsCancellationRequested) throw new OperationCanceledException("Classic receiving screen preflight cancelled.");
+                return true;
+            } catch (Exception error) {
+                InvalidateDisposedAttachment(error);
+                ShowError("Receiving screen preflight blocked the import before native dispatch.", error);
+                return false;
             }
-
-            throw new InvalidOperationException("Unsupported destination screen folder.");
         }
 
         private void SaveProject()

@@ -164,6 +164,8 @@ Both root commands accept `-Help` and `-NoPause`. Use `InstallAndRun.cmd -Instal
 
 Open the project in TIA Portal, attach to its process and select a target labeled **Comfort / Advanced**, **Unified** or **PLC**. Classic targets retain selected-screen/folder export, all-screen export, screen XML import, screens-only import and complete-HMI export/import. Unified and PLC targets show a resource browser with selected/whole-target exports, native resource-folder imports and export-bundle imports. Imports leave the project unsaved; inspect and compile before saving explicitly.
 
+Classic screen imports check the receiving HMI across all screen folders before dispatch. A number owned by a different screen blocks the import even with Overwrite selected. The blocker identifies both screen names and destination paths. If the existing screen must be removed, review it through the separate native deletion workflow before preparing the import again.
+
 **Unified transfers depend on the selected API. V19 supports native tag/script transfers, but has no native screen or text-list transfer route. PLC transfers require a verified Offline state.** See [desktop usage](docs/DESKTOP.md) and [classic screen workflows](docs/CLASSIC-DESKTOP.md). The plugin ZIP packages the MCP server and workers; install the desktop application separately with the command above. Its generated DLLs and configuration stay beside the executable.
 
 ### Safeguards settings

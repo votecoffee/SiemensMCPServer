@@ -42,6 +42,7 @@ namespace SiemensMCPServer.Mcp
                 object node = ResolveEngineering(before.HmiId, before.Path);
                 object target = TransferNative.ImportMethod(node) != null ? node : ResolveEngineering(before.HmiId, ParentPath(before.Path));
                 TransferNative.ValidateImport(target, candidateDirectory, true);
+                ClassicScreenImportNative.ValidateSingle(target, FindClassicHmi(before.HmiId), ParentPath(before.Path), candidateDirectory, true);
                 using (var transaction = exclusive.Transaction(project!, "Edit Comfort resource XML"))
                 {
                     TransferNative.Import(target, candidateDirectory, true, evidenceRoot: Path.GetDirectoryName(candidateDirectory));

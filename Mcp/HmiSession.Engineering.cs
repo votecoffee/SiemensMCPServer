@@ -46,13 +46,16 @@ namespace SiemensMCPServer.Mcp
         {
             string directory = Path.Combine(plan.Directory, "candidate-files");
             if (plan.Action == "source") return ValidatePlcSource(plan, directory);
+            var classic = FindEngineeringReference(plan.Before.TargetId).Software as Siemens.Engineering.Hmi.HmiTarget;
             if (plan.Action == "import")
             {
                 object target = ResolveEngineering(plan.Before.TargetId, plan.Before.Path);
                 TransferNative.ValidateImport(target, directory, plan.Overwrite);
+                ClassicScreenImportNative.ValidateSingle(target, classic, plan.Before.Path, directory, plan.Overwrite);
                 return new[] { new { importPath = plan.Before.Path, sourceDirectory = "candidate-files" } };
             }
             var resources = TransferBundle.Read(directory);
+            ClassicScreenImportNative.ValidateBundle(classic, directory, resources, plan.Overwrite);
             foreach (var resource in resources)
             {
                 if (!plan.Overwrite && resource.NativeType.StartsWith("Siemens.Engineering.HmiUnified.", StringComparison.Ordinal))
@@ -136,6 +139,8 @@ namespace SiemensMCPServer.Mcp
                 CheckProject(); RequireOfflineIfPlc(plan.Before.TargetId); object node = ResolveEngineering(plan.Before.TargetId, plan.Before.Path);
                 var current = ReadEngineering(plan.Before.TargetId, plan.Before.Path);
                 if (current.Fingerprint != plan.Before.Fingerprint) throw new InvalidOperationException("Object changed since preview; read it again.");
+                if ((plan.Action == "import" || plan.Action == "bundle") && FindEngineeringReference(plan.Before.TargetId).Family == "classic")
+                    ValidateImport(plan);
                 if (plan.Action == "import" || plan.Action == "bundle" || plan.Action == "delete" && plan.Deletions.Length == 0 || plan.Action == "source")
                 {
                     string baseline = Path.Combine(plan.Directory, "apply-baseline");

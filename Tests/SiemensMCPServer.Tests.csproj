@@ -101,6 +101,7 @@
     <Compile Include="../Mcp/EngineeringModel.cs" Link="EngineeringModel.cs" />
     <Compile Include="../Mcp/EngineeringWorkflow.cs" Link="EngineeringWorkflow.cs" />
     <Compile Include="../Mcp/EngineeringDeletionManifest.cs" Link="EngineeringDeletionManifest.cs" />
+    <Compile Include="../Mcp/ClassicScreenImportCheck.cs" Link="ClassicScreenImportCheck.cs" />
     <Compile Include="../Mcp/DeletionReferenceAudit.cs" Link="DeletionReferenceAudit.cs" />
     <Compile Include="../Mcp/TransferFiles.cs" Link="TransferFiles.cs" />
     <Compile Include="../Mcp/TransferBundle.cs" Link="TransferBundle.cs" />
