@@ -38,6 +38,8 @@ namespace SiemensMCPServer
         private readonly XElement list;
         public string Name { get; private set; }
         public string Fingerprint { get { return Hash(CanonicalList()); } }
+        // Comparison-only identity. Existing preview/recovery fingerprints remain unchanged.
+        internal string PreservationFingerprint => Hash(CanonicalList(normalizePlainText: true));
         public string ArtifactExtension => "xml";
         public string NativeImportScope => "One classic text list.";
         ITextListDocument ITextListDocument.Edit(TextEdit[] edits) => Edit(edits);
@@ -84,7 +86,7 @@ namespace SiemensMCPServer
         {
             return Entries().SelectMany(entry => Items(entry).Select(item => new TextValue {
                 Entry = EntryKey(entry), Culture = (string)item.Element("Culture"),
-                Text = PlainTextLeaf(item.Element("Text"))?.Value ?? item.Element("Text").ToString(SaveOptions.DisableFormatting),
+                Text = PlainTextLeaf(item.Element("Text")) is XElement leaf ? PlainText(leaf) : item.Element("Text").ToString(SaveOptions.DisableFormatting),
                 Editable = IsSingle(entry) && PlainTextLeaf(item.Element("Text")) != null
             })).ToArray();
         }
@@ -108,11 +110,11 @@ namespace SiemensMCPServer
                 var text = PlainTextLeaf(item?.Element("Text"));
                 if (text == null)
                     throw new InvalidOperationException("Culture does not exist or contains formatted/dynamic text; native handling is required.");
-                if (text.Value != edit.ExpectedText)
+                if (PlainText(text) != edit.ExpectedText)
                     throw new InvalidOperationException("Expected text does not match entry " + edit.Entry + ", culture " + edit.Culture);
                 if (edit.NewText.Length > 65535) throw new ArgumentException("Replacement text is too long.");
                 XmlConvert.VerifyXmlChars(edit.NewText);
-                text.Value = edit.NewText;
+                SetPlainText(text, edit.NewText);
             }
             return candidate;
         }
@@ -133,15 +135,31 @@ namespace SiemensMCPServer
             return entry.Elements("ObjectList").Elements("MultilingualText").Where(e => (string)e.Attribute("CompositionName") == "Text")
                 .Elements("ObjectList").Elements("MultilingualTextItem").Elements("AttributeList");
         }
-        // Native V15.1 plain captions have a body/p wrapper. Edit its text leaf
-        // without flattening markup; styled, multi-paragraph and dynamic runs stay protected.
+        // Native plain captions allow one unstyled body/p with empty br elements.
+        // Keep that wrapper when editing; styled, multi-paragraph and dynamic runs stay protected.
         private static XElement PlainTextLeaf(XElement text)
         {
             if (text == null || text.HasAttributes) return null;
             if (!text.HasElements) return text.Nodes().All(n => n is XText) ? text : null;
             var body = SinglePlainChild(text, "body");
             var paragraph = body == null ? null : SinglePlainChild(body, "p");
-            return paragraph != null && !paragraph.HasAttributes && paragraph.Nodes().All(n => n is XText) ? paragraph : null;
+            return paragraph != null && !paragraph.HasAttributes && paragraph.Nodes().All(n => n is XText ||
+                n is XElement br && br.Name == "br" && !br.HasAttributes && !br.Nodes().Any()) ? paragraph : null;
+        }
+        private static string PlainText(XElement leaf) => string.Concat(leaf.Nodes().Select(n => n is XText text ? text.Value : "\n"));
+        private static void SetPlainText(XElement leaf, string value)
+        {
+            if (PlainText(leaf) == value) return;
+            if (leaf.Name == "Text") { leaf.Value = value; return; }
+            // Encode LF as a native line break. Retain literal CR as text so ExactXml
+            // entitizes it and CR, LF and CRLF remain distinct after reparsing.
+            var lines = value.Split('\n');
+            leaf.RemoveNodes();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (i != 0) leaf.Add(new XElement("br"));
+                leaf.Add(new XText(lines[i]));
+            }
         }
         private static XElement SinglePlainChild(XElement parent, string name)
         {
@@ -167,9 +185,16 @@ namespace SiemensMCPServer
                 throw new InvalidDataException("Unsupported numeric entry selector.");
             return from == to ? from.ToString(CultureInfo.InvariantCulture) : from.ToString(CultureInfo.InvariantCulture) + ".." + to.ToString(CultureInfo.InvariantCulture);
         }
-        private string CanonicalList()
+        private string CanonicalList(bool normalizePlainText = false)
         {
             var clone = new XElement(list);
+            if (normalizePlainText)
+                foreach (var item in clone.Elements("ObjectList").Elements("Hmi.TextGraphicList.TextListEntry").SelectMany(Items))
+                {
+                    var text = item.Element("Text");
+                    var leaf = PlainTextLeaf(text);
+                    if (leaf != null) text.ReplaceNodes(new XText(PlainText(leaf)));
+                }
             foreach (var id in clone.DescendantsAndSelf().Attributes("ID").ToArray()) id.Remove();
             foreach (var whitespace in clone.DescendantNodes().OfType<XText>().Where(t => t.Parent.HasElements &&
                 !t.Ancestors().Any(e => e.Name.LocalName == "Text") && string.IsNullOrWhiteSpace(t.Value)).ToArray()) whitespace.Remove();

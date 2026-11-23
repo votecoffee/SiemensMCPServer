@@ -19,6 +19,20 @@ Reports identify the profile, rule-set/tool versions, applicability, location an
 
 Rule set 1.1.0 distinguishes required checks, optional supplied evidence and non-applicable input conditions. Folder input reports `bundle.archive-integrity` as `not-run` with `applicability="not-applicable-folder-input"`; no source ZIP exists to inspect. The generated payload ZIP must still pass `bundle.published-archive`. Missing optional manifests/evidence are labeled accordingly. A skipped check explicitly marked required blocks publication.
 
+## Plain multiline text and hash scopes
+
+The standalone CLI exposes `help comfort/validate_text_list_delta` and `invoke comfort/validate_text_list_delta --request <absolute.json>` without a TIA attachment. The request requires `beforeXml`, `candidateXml` and `expectedBeforeFingerprint`. Use the baseline fingerprint returned by `inspect-export`. For additions, supply `changes=[{"action":"addEntry","entry":"8","templateEntry":"7","translations":[{"culture":"en-US","text":"CAMERA FAULT\nPRESS FAULT RESET"}]}]` with explicit text for every template culture. For existing values, use `edits=[{"entry":"7","culture":"en-US","expectedText":"old","newText":"new\nline"}]`. The supplied candidate must represent exactly the declared plan.
+
+Plain native `<Text><body><p>CAMERA FAULT<br/>PRESS FAULT RESET</p></body></Text>` reads as `CAMERA FAULT\nPRESS FAULT RESET`. Add/edit planning accepts one unstyled paragraph containing text and empty, attribute-free `br` elements. Native paragraph edits keep the wrapper and encode LF as `br`. Styled runs, fields, unknown namespaces/elements/attributes, comments and multiple paragraphs remain protected. CR, LF and CRLF remain distinct. Other translations and metadata retain their preservation checks.
+
+Hash contracts are separate:
+
+- `validate_native_text_list.xmlBytesBase64` is the original file byte stream. Its `expectedSha256` and returned `sourceSha256` cover those exact decoded base64 bytes, including BOM, declaration and physical line endings.
+- Delta `validation.sourceSha256` hashes `beforeXml`, and `candidateSha256`/`expectedCandidateSha256` hash `candidateXml`. These cover the supplied strings encoded as UTF-8 with no added BOM, no XML reserialization and no newline normalization. If the caller has normalized a string, the hash covers that supplied string. An explicit U+FEFF character is included. A UTF-16 declaration in a string does not change this encoding. Delta returns `originalBytesVerified=false`; it cannot establish an original file-byte hash.
+- Existing `beforeFingerprint`, `candidateFingerprint` and `intendedFingerprint` keep their original parsed-list contracts and remain the identities for existing previews/recovery guards. New `candidatePreservationFingerprint`, `intendedPreservationFingerprint` and optional `readbackPreservationFingerprint` are comparison-only identities. They also normalize supported plain `Text`/`body`/`p` wrappers and empty `br` to the exact plain text. This lets a native LF line break match the declared newline without treating styled or dynamic markup as plain text. These fingerprints do not prove original-byte preservation or authorize import.
+
+The report retains `delta.exact-preservation` and the per-entry/culture difference rows. Check its status and every `matchesPlan` value. Validate actual file bytes separately before publishing a native import bundle. Passing these synthetic/file checks does not establish native import, compile, save or runtime acceptance.
+
 ## Review entry and translation changes
 
 Read the exact native list and its fingerprint. Use existing `hmi_preview_text_edits` for value changes and `hmi_preview_classic_text_list_changes` for ordinary numeric entry additions/removals. Changes carry their existing template, expected-text or entry-fingerprint guards. Preview automatically compares the worker candidate with the exact requested transformation, preserving all unselected content. A preview never authorizes apply.

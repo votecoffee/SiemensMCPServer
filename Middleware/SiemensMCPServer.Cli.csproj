@@ -7,10 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <!-- Standalone release identity. The separate MCP package stamp is independent. -->
-    <Version>26.1109.162233</Version>
-    <InformationalVersion>26.1109.162233</InformationalVersion>
-    <AssemblyVersion>26.1109.1622.33</AssemblyVersion>
-    <FileVersion>26.1109.1622.33</FileVersion>
+    <Version>26.1123.131956</Version>
+    <InformationalVersion>26.1123.131956</InformationalVersion>
+    <AssemblyVersion>26.1123.1319.56</AssemblyVersion>
+    <FileVersion>26.1123.1319.56</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Cli.cs;ExportWorkflow.cs;WindowsJob.cs;Engineering.cs;NativeJob.cs;NativeRequest.cs" />

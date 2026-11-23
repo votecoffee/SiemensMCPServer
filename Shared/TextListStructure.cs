@@ -72,7 +72,7 @@ namespace SiemensMCPServer
                         var added = ClonePlain(template, candidate.document);
                         added.Element("AttributeList")!.Element("From")!.Value = change.Entry;
                         added.Element("AttributeList")!.Element("To")!.Value = change.Entry;
-                        foreach (var item in Items(added)) PlainTextLeaf(item.Element("Text"))!.Value = translations[(string)item.Element("Culture")!];
+                        foreach (var item in Items(added)) SetPlainText(PlainTextLeaf(item.Element("Text"))!, translations[(string)item.Element("Culture")!]);
                         template.Parent!.Add(added); break;
                     case "removeEntry":
                         if (entry == null) throw new InvalidOperationException("Entry does not exist.");
@@ -94,12 +94,12 @@ namespace SiemensMCPServer
                             VerifyText(change.Text);
                             var item = ClonePlain(source.Parent!, candidate.document);
                             item.Element("AttributeList")!.Element("Culture")!.Value = culture.Name;
-                            PlainTextLeaf(item.Element("AttributeList")!.Element("Text"))!.Value = change.Text;
+                            SetPlainText(PlainTextLeaf(item.Element("AttributeList")!.Element("Text"))!, change.Text);
                             source.Parent!.Parent!.Add(item);
                         }
                         else
                         {
-                            if (existing == null || PlainTextLeaf(existing.Element("Text"))!.Value != change.ExpectedText) throw new InvalidOperationException("Translation is missing or its expected text differs.");
+                            if (existing == null || PlainText(PlainTextLeaf(existing.Element("Text"))!) != change.ExpectedText) throw new InvalidOperationException("Translation is missing or its expected text differs.");
                             if (Items(entry).Count() <= 1) throw new InvalidOperationException("Cannot remove the last translation from an entry.");
                             existing.Parent!.Remove();
                         }

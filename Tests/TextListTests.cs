@@ -177,6 +177,30 @@ public sealed class TextListTests
         Assert.Throws<InvalidOperationException>(() => source.Edit(new[] { Edit() }));
     }
 
+    [Theory]
+    [InlineData("First\nSecond")]
+    [InlineData("First\r\nSecond")]
+    [InlineData("First\rSecond")]
+    [InlineData("\n\nCafé & <FAULT>\n")]
+    [InlineData("")]
+    public void NativeBreakReadsEditsAndStructurePreserveExactTextAndUnselectedNodes(string replacement)
+    {
+        var xml = XDocument.Parse(NativePlainFixture());
+        xml.Descendants("p").First().ReplaceNodes(XElement.Parse("<p>CAMERA FAULT<br/>PRESS FAULT RESET</p>").Nodes());
+        var before = new TextListDocument(xml.ToString(SaveOptions.DisableFormatting));
+        Assert.True(before.Read().First().Editable);
+        Assert.Equal("CAMERA FAULT\nPRESS FAULT RESET", before.Read().First().Text);
+        var edited = before.Edit(new[] { new TextEdit { Entry = "7", Culture = "en-US", ExpectedText = before.Read().First().Text, NewText = replacement } });
+        var after = new TextListDocument(edited.Serialize());
+        Assert.Equal(replacement, after.Read().First().Text);
+        Assert.Equal(replacement.Count(c => c == '\n'), XDocument.Parse(after.Serialize()).Descendants("p").First().Elements("br").Count());
+        Assert.True(xml.Descendants("Text").Skip(1).Zip(XDocument.Parse(after.Serialize()).Descendants("Text").Skip(1), XNode.DeepEquals).All(equal => equal));
+        var added = before.ChangeStructure(new[] { new ClassicTextListChange { Action = "addEntry", Entry = "8", TemplateEntry = "7", Translations = new[] {
+            new ClassicTranslation { Culture = "en-US", Text = replacement }, new ClassicTranslation { Culture = "es-ES", Text = "" } } } }, new[] { "en-US", "es-ES" });
+        Assert.Equal(replacement, added.Read().Single(r => r.Entry == "8" && r.Culture == "en-US").Text);
+        Assert.Equal("CAMERA FAULT\nPRESS FAULT RESET", before.Read().First().Text);
+    }
+
     [Fact]
     public void RejectsAmbiguousAndEntityXml()
     {

@@ -38,10 +38,16 @@ namespace SiemensMCPServer.Mcp
         {
             var text = new { type = "string" };
             if (operation == "validate_native_text_list") return new { type = "object", additionalProperties = false, required = new[] { "xmlBytesBase64" }, properties = new {
-                xmlBytesBase64 = text, targetVersion = text, expectedSha256 = text, baselineBytesBase64 = text } };
+                xmlBytesBase64 = new { type = "string", description = "Base64 of original XML file bytes, including any BOM, declaration and physical line endings." }, targetVersion = text, expectedSha256 = new { type = "string", description = "Optional SHA-256 of the decoded xmlBytesBase64 bytes exactly; no decoding, normalization or reserialization before hashing." }, baselineBytesBase64 = text } };
             return new { type = "object", additionalProperties = false, required = new[] { "beforeXml", "candidateXml", "expectedBeforeFingerprint" }, properties = new {
-                beforeXml = text, candidateXml = text, expectedBeforeFingerprint = text, expectedCandidateSha256 = text, readbackXml = text, targetVersion = text,
-                activeCultures = new { type = "array", items = text }, changes = new { type = "array", items = new { type = "object" } }, edits = new { type = "array", items = new { type = "object" } },
+                beforeXml = new { type = "string", description = "Supplied baseline XML string. sourceSha256 hashes its UTF-8 encoding with no added BOM; original file bytes are not established." }, candidateXml = text, expectedBeforeFingerprint = new { type = "string", description = "Existing TextListDocument fingerprint of beforeXml; distinct from file and string SHA-256 values." }, expectedCandidateSha256 = new { type = "string", description = "Optional SHA-256 of candidateXml encoded as UTF-8 with no added BOM, exactly as supplied; no XML or newline normalization." }, readbackXml = text, targetVersion = text,
+                activeCultures = new { type = "array", items = text },
+                changes = new { type = "array", maxItems = 1000, items = new { type = "object", required = new[] { "action", "entry" }, properties = new {
+                    action = new { type = "string", @enum = new[] { "addEntry", "removeEntry", "addTranslation", "removeTranslation" } }, entry = text,
+                    templateEntry = text, culture = text, templateCulture = text, expectedText = text, expectedEntryFingerprint = text, text = text,
+                    translations = new { type = "array", items = new { type = "object", required = new[] { "culture", "text" }, properties = new { culture = text, text = text } } } } } },
+                edits = new { type = "array", maxItems = 1000, items = new { type = "object", required = new[] { "entry", "culture", "expectedText", "newText" }, properties = new {
+                    entry = text, culture = text, expectedText = text, newText = text } } },
                 blankOtherNewTranslations = new { type = "boolean" }, authoredCulture = text } };
         }
 
@@ -67,6 +73,7 @@ namespace SiemensMCPServer.Mcp
             var report = new HmiValidationReport { Profile = "siemens.classic-text-list.delta-preservation", TargetVersion = input.TargetVersion, SourceSha256 = TextListDocument.Hash(input.BeforeXml), SourceEncoding = "decoded-string; original byte encoding is not established" };
             string candidateHash = TextListDocument.Hash(input.CandidateXml);
             string? beforeFingerprint = null, candidateFingerprint = null, intendedFingerprint = null, readbackFingerprint = null;
+            string? candidatePreservationFingerprint = null, intendedPreservationFingerprint = null, readbackPreservationFingerprint = null;
             object? rows = null;
             try
             {
@@ -97,8 +104,9 @@ namespace SiemensMCPServer.Mcp
                 var intended = input.Changes.Length == 0 ? before : before.ChangeStructure(input.Changes, input.ActiveCultures);
                 if (input.Edits.Length != 0) intended = intended.Edit(input.Edits);
                 intendedFingerprint = intended.Fingerprint;
-                report.Add("delta.exact-preservation", candidate.Fingerprint == intended.Fingerprint ? "passed" : "failed",
-                    "Compare the complete list with the declared entry/translation operations: unselected keys, defaults, cultures and metadata must remain unchanged. Volatile native IDs are excluded from the semantic fingerprint.");
+                candidatePreservationFingerprint = candidate.PreservationFingerprint; intendedPreservationFingerprint = intended.PreservationFingerprint;
+                report.Add("delta.exact-preservation", candidatePreservationFingerprint == intendedPreservationFingerprint ? "passed" : "failed",
+                    "Compare the complete list with the declared entry/translation operations: unselected keys, defaults, cultures and metadata must remain unchanged. Volatile native IDs are excluded. Only unstyled single-paragraph Text/body/p and empty br are compared as plain text; LF matches br, while literal CR remains distinct. Styled/dynamic markup and other metadata are preserved.");
                 var original = before.Read().ToDictionary(Key, v => v);
                 var expected = intended.Read().ToDictionary(Key, v => v);
                 var actual = candidate.Read().ToDictionary(Key, v => v);
@@ -110,15 +118,19 @@ namespace SiemensMCPServer.Mcp
                 if (input.ReadbackXml != null)
                 {
                     RequireXml(input.ReadbackXml);
-                    readbackFingerprint = new TextListDocument(input.ReadbackXml).Fingerprint;
-                    report.Add("readback.supplied-export", readbackFingerprint == candidate.Fingerprint ? "passed" : "failed", "Supplied post-import export matches the complete candidate semantically; this local check does not perform or authenticate a native import.");
+                    var readback = new TextListDocument(input.ReadbackXml);
+                    readbackFingerprint = readback.Fingerprint; readbackPreservationFingerprint = readback.PreservationFingerprint;
+                    report.Add("readback.supplied-export", readbackPreservationFingerprint == candidatePreservationFingerprint ? "passed" : "failed", "Supplied post-import export matches the complete candidate semantically; this local check does not perform or authenticate a native import.");
                 }
                 else report.Add("readback.supplied-export", "not-run", "No post-import export supplied.");
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is System.IO.InvalidDataException || ex is System.Xml.XmlException || ex is NotSupportedException)
             { report.Add("delta.declared-plan", "failed", ex.Message); }
             return JsonSerializer.SerializeToElement(new { validation = report, candidateSha256 = candidateHash, beforeFingerprint, candidateFingerprint, intendedFingerprint, readbackFingerprint,
-                differences = rows, hashScope = "UTF-8 bytes of the supplied XML strings; use validate_native_text_list for original declaration/BOM bytes.",
+                candidatePreservationFingerprint, intendedPreservationFingerprint, readbackPreservationFingerprint,
+                preservationFingerprintScope = "Comparison-only canonical list: existing volatile-ID/header exclusions plus supported plain Text/body/p and br-to-LF normalization. Existing baseline/preview fingerprints are unchanged.",
+                differences = rows, hashScope = "SHA-256 of UTF-8 encoding of each supplied XML string, with no added BOM and no XML reserialization or newline normalization. An explicit U+FEFF character is included if supplied. Use validate_native_text_list for original file bytes, including declaration/BOM/line endings.",
+                originalBytesVerified = false,
                 nativeImportPerformed = false, projectChanged = false, downloadPerformed = false }, JsonDefaults.Options);
         }
 
