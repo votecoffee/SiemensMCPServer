@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V15.1" />
+  <Hmi.TextGraphicList.TextList ID="0">
+    <AttributeList><Name>Machine Status</Name><ListRange>Decimal</ListRange></AttributeList>
+    <ObjectList>
+      <Hmi.TextGraphicList.TextListEntry ID="1" CompositionName="Entries">
+        <AttributeList><DefaultEntry>false</DefaultEntry><EntryType>SingleValue</EntryType><From>1</From><To>1</To></AttributeList>
+        <ObjectList>
+          <MultilingualText ID="2" CompositionName="Text">
+            <ObjectList>
+              <MultilingualTextItem ID="3" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text><body><p>Ready</p></body></Text></AttributeList></MultilingualTextItem>
+              <MultilingualTextItem ID="4" CompositionName="Items"><AttributeList><Culture>es-MX</Culture><Text><body><p>Máquina lista</p></body></Text></AttributeList></MultilingualTextItem>
+            </ObjectList>
+          </MultilingualText>
+        </ObjectList>
+      </Hmi.TextGraphicList.TextListEntry>
+    </ObjectList>
+  </Hmi.TextGraphicList.TextList>
+</Document>

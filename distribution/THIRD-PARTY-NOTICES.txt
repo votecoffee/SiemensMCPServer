@@ -1,0 +1,17 @@
+SiemensMCPServer is distributed under the MIT License (see LICENSE).
+
+The standalone Windows CLI includes the Microsoft .NET runtime, licensed under
+the MIT License. Runtime third-party notices are supplied alongside this file.
+https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
+
+Additional bundled dependencies:
+- System.Text.Json and Microsoft .NET support libraries: MIT License.
+  https://github.com/dotnet/runtime
+- YamlDotNet: MIT License.
+  https://github.com/aaubry/YamlDotNet
+
+The prebuilt desktop app and native workers require user-installed Microsoft
+.NET Framework and Siemens TIA Portal/Openness. Siemens engineering DLLs are
+not included. Siemens, SIMATIC, TIA Portal and WinCC are trademarks of Siemens.
+This independent open-source project is not an official Siemens product.

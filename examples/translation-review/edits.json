@@ -1,0 +1,8 @@
+[
+  {
+    "entry": "1",
+    "culture": "en-US",
+    "expectedText": "Ready",
+    "newText": "Ready\nfor production"
+  }
+]

@@ -8,3 +8,4 @@ TestResults/
 *.py[cod]
 *.user
 *.suo
+/examples/translation-review/review-output-*/
