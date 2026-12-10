@@ -11,7 +11,7 @@
     <Reference Include="SiemensMCPServer.NativeBootstrapV2, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null" Condition="'$(BootstrapV2ContractPath)' != ''">
       <HintPath>$(BootstrapV2ContractPath)</HintPath><Private>true</Private><SpecificVersion>true</SpecificVersion>
     </Reference>
-    <PackageReference Include="System.Text.Json" Version="10.0.10" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <Reference Include="System.IO.Compression" />
     <Compile Include="../../../NativeLauncher/Selection.cs" Link="Selection.cs" />
     <Compile Include="../../../Mcp/NativeIndexWindows.cs" Link="NativeIndexWindows.cs" />

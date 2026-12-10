@@ -20,7 +20,7 @@
     <Compile Include="../../Analysis/*.cs;../../Shared/*.cs;../../TiaPortalAssemblyResolver.cs" />
     <Compile Include="../../Extensions/ExtensionContract.cs;../../Extensions/FeatureOperations.cs;../../Extensions/ComfortPackage.cs;../../Extensions/HmiAnalysisOperations.cs;../../Extensions/PlcInspectionOperations.cs;../../Extensions/LibraryInspectionOperations.cs;../../Extensions/ProjectTextOperations.cs;../../Extensions/ProjectTranslationOperations.cs" />
     <PackageReference Include="ModelContextProtocol" Version="2.2.0" />
-    <PackageReference Include="System.Text.Json" Version="10.0.10" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
     <Reference Include="Microsoft.CSharp;System.Management;System.Xml.Linq;System.IO.Compression" />
   </ItemGroup>

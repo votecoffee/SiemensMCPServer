@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../SiemensMCPServer.NativeBootstrapV2.csproj" />
-    <PackageReference Include="System.Text.Json" Version="10.0.10" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <Compile Include="../../../NativeLauncher/Selection.cs" Link="Selection.cs" />
     <Compile Include="../../../Mcp/NativeIndexWindows.cs" Link="NativeIndexWindows.cs" />
     <Compile Include="../../../Shared/SafeguardSettings.cs" Link="SafeguardSettings.cs" />

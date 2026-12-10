@@ -2,15 +2,17 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <PlatformTarget>x64</PlatformTarget>
     <Nullable>annotations</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <!-- Standalone release identity. The separate MCP package stamp is independent. -->
-    <Version>26.1123.131956</Version>
-    <InformationalVersion>26.1123.131956</InformationalVersion>
-    <AssemblyVersion>26.1123.1319.56</AssemblyVersion>
-    <FileVersion>26.1123.1319.56</FileVersion>
+    <Version>26.1210.133148</Version>
+    <InformationalVersion>26.1210.133148</InformationalVersion>
+    <AssemblyVersion>26.1210.1331.48</AssemblyVersion>
+    <FileVersion>26.1210.1331.48</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Cli.cs;ExportWorkflow.cs;WindowsJob.cs;Engineering.cs;NativeJob.cs;NativeRequest.cs" />
@@ -19,7 +21,7 @@
     <Compile Include="../Analysis/*.cs;../Extensions/*.cs" Exclude="../Extensions/Program.cs" />
     <Compile Include="../Mcp/JsonDefaults.cs;../Mcp/ClassicTextListValidation.cs;../Mcp/ClassicScreenValidation.cs;../Mcp/ClassicTextListEvidence.cs;../Mcp/ClassicXmlDocument.cs;../Mcp/ClassicXmlBehaviors.cs;../Mcp/ClassicBehaviorOperations.cs;../Mcp/ClassicXmlLayout.cs;../Mcp/ClassicScreenText.cs;../Mcp/ClassicScreenItems.cs;../Mcp/ClassicReferences.cs;../Mcp/NativeXmlIds.cs;../Mcp/TransferFiles.cs;../Mcp/UnifiedTextListDocument.cs;../Mcp/UnifiedObjectState.cs;../Mcp/PlcSourceFiles.cs;../Mcp/PlcInspection.cs;../Mcp/LibraryInspection.cs;../Mcp/LibraryCatalogReader.cs;../Mcp/ProjectTextInspection.cs;../Mcp/ProjectTextWorkbook.cs;../Mcp/ProjectTextTranslations.cs;../Mcp/ProjectTranslationFiles.cs;../Mcp/PlcPolicy.cs;../Mcp/ClassicExportBundle.cs;../Mcp/TextListBundlePreparation.cs" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
-    <PackageReference Include="System.Text.Json" Version="10.0.10" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <Compile Include="../Mcp/EngineeringModel.cs;../Mcp/TransferManifest.cs;../Mcp/TransferBundle.cs;../Mcp/TransferZip.cs" />
   </ItemGroup>
 </Project>
