@@ -11,6 +11,12 @@ if (Test-Path -LiteralPath $output) { throw 'Choose a new output directory. The 
 $source = Join-Path $PSScriptRoot 'MachineStatus.xml'
 $edits = Join-Path $PSScriptRoot 'edits.json'
 $utf8 = [Text.UTF8Encoding]::new($false)
+function Get-DemoHash([string]$Path) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try { return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+    finally { $stream.Dispose(); $algorithm.Dispose() }
+}
 function Invoke-DemoStep([string]$Name, [string[]]$CliArguments) {
     $reply = & $cliPath @CliArguments
     if ($LASTEXITCODE -ne 0) { throw "CLI step failed: $Name" }
@@ -33,7 +39,7 @@ $written = Invoke-DemoStep 'write' @('write-translation-copy', '--input', $sourc
 Write-Host '4/4 Reopen the copy and verify the input and translations'
 $after = Invoke-DemoStep 'verify' @('inspect-export', '--input', $copy)
 if (!$written.output.readbackVerified -or $after.input.sha256 -cne $preview.candidate.sha256 -or
-    (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -cne $before.input.sha256) { throw 'Hash/readback verification failed.' }
+    (Get-DemoHash $source) -cne $before.input.sha256) { throw 'Hash/readback verification failed.' }
 $english = @($after.result.rows | Where-Object { $_.entry -ceq '1' -and $_.culture -ceq 'en-US' })
 $spanish = @($after.result.rows | Where-Object { $_.entry -ceq '1' -and $_.culture -ceq 'es-MX' })
 $originalSpanish = @($before.result.rows | Where-Object { $_.entry -ceq '1' -and $_.culture -ceq 'es-MX' })
