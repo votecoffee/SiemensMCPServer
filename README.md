@@ -1,6 +1,14 @@
 # SiemensMCPServer
 
+<p align="center"><img src="assets/branding/mark.svg" width="96" alt="SiemensMCPServer project logo"></p>
+
 Windows tools for Siemens HMI and PLC engineering, including an on-demand reader for saved WinCC exports.
+
+**[Download Windows app and CLI](https://github.com/votecoffee/SiemensMCPServer/releases/latest/download/SiemensMCPServer-Windows-x64.zip)** · **[Standalone Windows EXE](https://github.com/votecoffee/SiemensMCPServer/releases/latest/download/SiemensMCPServer.Cli-win-x64.exe)** · [Releases and checksums](https://github.com/votecoffee/SiemensMCPServer/releases)
+
+<p align="center"><img src="assets/screenshots/desktop.png" width="1220" alt="SiemensMCPServer desktop GUI for HMI and PLC import and export, shown detached from TIA Portal"></p>
+
+*V15.1 desktop import/export layout, shown without an attached project. This earlier capture contains no customer data; the current GUI also includes editable Safeguards.*
 
 The repository includes these Windows entry points.
 
@@ -91,6 +99,16 @@ The [CodexMCPBroker project](https://github.com/votecoffee/CodexMCPBroker) provi
 
 ## Install
 
+### Prebuilt Windows download
+
+1. Download and extract the complete [Windows ZIP](https://github.com/votecoffee/SiemensMCPServer/releases/latest/download/SiemensMCPServer-Windows-x64.zip).
+2. Double-click `Install.cmd` to install the V15.1 desktop app and add its Start menu icon. For V19, run `Install.cmd -TiaPortalVersion V19`.
+3. Open SiemensMCPServer from the Start menu or use the downloaded `Run.cmd`.
+
+The prebuilt desktop installer requires Windows x64, .NET Framework 4.8 and the matching installed TIA Portal Openness API. It needs no SDK, administrator account or source checkout. It retains the previous desktop selection and does not change Codex settings or install an MCP plugin.
+
+The [standalone CLI EXE](https://github.com/votecoffee/SiemensMCPServer/releases/latest/download/SiemensMCPServer.Cli-win-x64.exe) includes its .NET runtime and runs saved-file operations without TIA Portal. Use the complete ZIP for the V15.1/V19 workers needed by explicitly scoped native jobs. Downloads are unsigned; compare `Get-FileHash -Algorithm SHA256 <download>` with the release's `SHA256SUMS.txt`. See [release verification](docs/RELEASING.md).
+
 For the standalone Windows app, see the [CLI build and deployment commands](Middleware/README.md). The [Siemens middleware skill](skills/siemens-middleware/SKILL.md) invokes the installed CLI directly from a local Windows chat.
 
 ### Dependencies
@@ -147,6 +165,20 @@ Fresh installations and upgrades always install the standalone plugin. Obsolete 
 Version 0.18.2 also retains [evidence-backed request reconciliation](plugin/APP-HOST.md#reconciled-requests-and-upgrades) for upgrades after independently reviewed interrupted work. Original error/uncertainty receipts and replay protection remain intact; the installer does not acknowledge outcomes automatically.
 
 ## Usage
+
+### A working saved-file pipeline in 24 seconds
+
+![Inspect an XML export, preview a translation, write a new review copy, then reopen and verify it](assets/screenshots/translation-pipeline.gif)
+
+The animation presents actual CLI results from the included synthetic example. It updates one English translation, preserves the Spanish value and original XML, and verifies the candidate bytes on readback. It performs no native TIA or controller operation.
+
+From the extracted Windows ZIP:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\examples\RunDemo.ps1
+```
+
+The demo creates a fresh folder with the review XML and four JSON receipts. See [the runnable example](examples/translation-review), [media provenance](assets/screenshots/README.md) and [project branding](assets/branding/README.md).
 
 ### Desktop GUI
 
